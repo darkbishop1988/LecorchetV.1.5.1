@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Lecorchetv1.5</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="game-wrapper">
+        <!-- HUD en partida -->
+        <div id="hud" class="hud hidden">
+            <div>PUNTOS: <span id="score-display">0</span></div>
+            <div>MONEDAS: <span id="coins-display">0</span></div>
+            <div>VIDAS: <span id="lives-display">3</span></div>
+        </div>
+
+        <!-- Canvas principal -->
+        <canvas id="game-canvas" width="800" height="450"></canvas>
+
+        <!-- Pantalla de Intro (configurada en js/intro.js) -->
+        <div id="intro-screen" class="overlay intro-overlay">
+            <div id="intro-badge" class="intro-badge">EDICIÓN ESPECIAL</div>
+            <h1 id="intro-title" class="intro-title">Lecorchet V1.5</h1>
+            <p id="intro-subtitle" class="intro-subtitle"></p>
+            <button type="button" id="intro-enter-btn" class="btn-intro-enter">ENTRAR AL JUEGO ▶</button>
+        </div>
+
+        <!-- Menú Principal con botón newgame❣️! -->
+        <div id="main-menu-screen" class="overlay menu-overlay hidden">
+            <h1 class="menu-title">Lecorchet</h1>
+            <p class="subtitle">Rota el celular para una mejor experiencia</p>
+            <button type="button" id="newgame-btn" class="btn-newgame">Nuevo juego!</button>
+        </div>
+
+        <!-- Pantalla Final (Victoria o Game Over) -->
+        <div id="end-screen" class="overlay hidden">
+            <h1 id="end-title">GAME OVER</h1>
+            <p id="end-message" class="subtitle">Te has quedado sin vidas.</p>
+            <div class="final-score">Puntuación Final: <span id="final-score-val">0</span></div>
+            <button type="button" id="restart-btn" class="btn-primary">Volver al Menú</button>
+        </div>
+    </div>
+
+    <!-- Controles fijos: Analógico + Botón SALTAR -->
+    <div id="touch-controls" class="touch-controls hidden">
+        <div id="joystick-zone" class="joystick-zone" aria-label="Stick analógico">
+            <div id="joystick-base" class="joystick-base">
+                <div id="joystick-stick" class="joystick-stick"></div>
+            </div>
+        </div>
+        <div class="action-pad">
+            <button type="button" id="jump-btn" class="jump-btn">SALTAR</button>
+        </div>
+    </div>
+
+    <!-- Pantallas, controles, arte y mundo -->
+    <script src="js/warning-screen.js"></script>
+    <script src="js/intro.js"></script>
+    <script src="js/menu.js"></script>
+    <script src="js/controls.js"></script>
+    <script src="js/sprites.js"></script>
+    <script src="js/world.js"></script>
+    <script src="js/controlled-world.js"></script>
+    <script src="js/boss.js"></script>
+  
+    
+
+    <!-- Núcleo del juego -->
+    <script src="js/game.js"></script>
+
+    <!-- Extensiones, audio, táctil y HUD -->
+    <script src="js/camera.js"></script>
+    <script src="js/speed.js"></script>
+    <script src="js/ending.js"></script>
+    <script src="js/audio.js"></script>
+    <script src="js/touch.js"></script>
+    <script src="js/patrol-enemy.js"></script> 
+   <script src="js/enemy-physics.js"></script>
+   <script src="js/boss-bomb-rain.js"></script>
+    <script src="js/powerups.js"></script>
+    <script src="js/hud-polish.js"></script>
+
+  <script src="js/life-lost-interlude.js"></script>
+   <script src="js/boss-invulnerability.js"></script>
+   <script src="js/cinematic-menu.js"></script>
+   <script src="js/video-intro.js"></script>
+  <script src="js/orientation.js"></script>
+
+</body>
+
+ 
+</html>
