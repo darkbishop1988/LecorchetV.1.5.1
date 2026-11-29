@@ -1,472 +1,509 @@
+// ================= PARTE 1 DE 5 =================
 if (!window._powerupsSingleton) {
     window._powerupsSingleton = true;
 
-    const powerupConfig = {
+    const POWERUP_CONFIG = {
         enabled: true,
-        spawnCount: 2,
-        shieldChargesOnPickup: 2,
-        hitGraceInvulnFrames: 45,
-        itemWidth: 24,
-        itemHeight: 24,
-        bobAmplitude: 4,
-        bobSpeed: 0.004,
+        shieldChargesOnPickup: 3,    // +3 de cobertura al recoger el escudo
+        speedDurationMs: 8000,       // 8 segundos de velocidad y salto extra
+        speedMultiplier: 1.4,
+        jumpBonus: -2.0,
+        hitGraceInvulnFrames: 50,
+        itemWidth: 26,
+        itemHeight: 26,
+        bobAmplitude: 5,
+        bobSpeed: 0.0045,
         groundY: 400,
         shieldSpriteSrc: 'assets/objeto2.png',
-        externalConfigUrl: '',
+        speedSpriteSrc: 'assets/mate.png',
+        lifeSpriteSrc: 'assets/vida.png',
         fieldColor: '#38bdf8',
-        fieldCoreColor: '#bae6fd',
-        itemColor: '#38bdf8',
+        fieldCoreColor: '#e0f2fe',
+        warningColor: '#fbbf24',
         showPickupPopup: true,
-        popupDurationMs: 850
+        popupDurationMs: 950
     };
 
-    const powerupRuntime = {
+    const runtime = {
         items: [],
         popups: [],
         shatters: [],
+        particles: [],
         shieldCharges: 0,
-        shieldSprite: { img: new Image(), loaded: false },
-        lastUpdateAt: 0,
-        lastDrawAt: 0
+        speedUntil: 0,
+        basePlayerSpeed: null,
+        basePlayerJump: null,
+        sprites: {
+            shield: { img: null, loaded: false },
+            speed: { img: null, loaded: false },
+            life: { img: null, loaded: false }
+        }
     };
 
-    function loadShieldSprite() {
-        powerupRuntime.shieldSprite.loaded = false;
-        const src = (powerupConfig.shieldSpriteSrc || '').trim();
-        if (!src) return;
+    function isLevel2Active() {
+        return Boolean(window.isLevel2Active || window.currentGameLevel === 2);
+    }
+
+    function loadSingleSprite(slot, src) {
+        slot.loaded = false;
+        slot.img = null;
+        const cleanSrc = (src || '').trim();
+        if (!cleanSrc) return;
 
         const img = new Image();
         img.crossOrigin = 'anonymous';
         img.onload = () => {
-            powerupRuntime.shieldSprite.img = img;
-            powerupRuntime.shieldSprite.loaded = true;
+            slot.img = img;
+            slot.loaded = img.naturalWidth > 0;
         };
         img.onerror = () => {
-            powerupRuntime.shieldSprite.loaded = false;
+            slot.img = null;
+            slot.loaded = false;
         };
-        img.src = src;
+        img.src = cleanSrc;
     }
 
-    function applyExternalObjectConfig(ext) {
-        if (!ext || typeof ext !== 'object') return;
-        for (const k of Object.keys(ext)) {
-            if (Object.prototype.hasOwnProperty.call(powerupConfig, k)) {
-                powerupConfig[k] = ext[k];
-            }
-        }
-        loadShieldSprite();
+    function loadAllPowerupSprites() {
+        loadSingleSprite(runtime.sprites.shield, POWERUP_CONFIG.shieldSpriteSrc);
+        loadSingleSprite(runtime.sprites.speed, POWERUP_CONFIG.speedSpriteSrc);
+        loadSingleSprite(runtime.sprites.life, POWERUP_CONFIG.lifeSpriteSrc);
     }
 
-    function loadExternalConfigIfNeeded() {
-        if (window.POWERUP_EXTERNAL_CONFIG) {
-            applyExternalObjectConfig(window.POWERUP_EXTERNAL_CONFIG);
-        }
-
-        const url = (powerupConfig.externalConfigUrl || '').trim();
-        if (!url || typeof fetch !== 'function') return;
-
-        fetch(url)
-            .then((res) => (res.ok ? res.json() : null))
-            .then((data) => {
-                if (data) applyExternalObjectConfig(data);
-            })
-            .catch(() => {});
-    }
-
-    function getGroundAtX(x) {
+    function getGroundAtX() {
         if (typeof controlledWorldConfig !== 'undefined' && controlledWorldConfig && typeof controlledWorldConfig.groundY === 'number') {
             return controlledWorldConfig.groundY;
         }
-        return powerupConfig.groundY;
+        return POWERUP_CONFIG.groundY;
     }
 
-    function spawnPowerupsForLevel() {
-        powerupRuntime.items = [];
-        powerupRuntime.popups = [];
-        powerupRuntime.shatters = [];
-        powerupRuntime.shieldCharges = 0;
-
-        if (!powerupConfig.enabled) return;
-
-        const lw = typeof levelWidth === 'number' && levelWidth > 800 ? levelWidth : 3600;
-        const startX = 650;
-        const endX = Math.max(startX + 600, lw - 600);
-        const maxAllowed = Math.max(1, Math.min(2, powerupConfig.spawnCount || 2));
-        const count = Math.random() < 0.5 ? 1 : maxAllowed;
-        const step = (endX - startX) / (count + 1);
-
+    function spawnEnergyParticles(x, y, count, color, speed = 2.5) {
         for (let i = 0; i < count; i++) {
-            const jitter = (Math.random() - 0.5) * Math.min(240, step * 0.45);
-            const x = Math.round(startX + step * (i + 1) + jitter);
-            let y = getGroundAtX(x) - powerupConfig.itemHeight - 14;
+            const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+            const vel = speed * (0.6 + Math.random() * 0.7);
+            runtime.particles.push({
+                x,
+                y,
+                vx: Math.cos(angle) * vel,
+                vy: Math.sin(angle) * vel,
+                size: 2 + Math.random() * 2.5,
+                alpha: 1,
+                decay: 0.03 + Math.random() * 0.02,
+                color
+            });
+        }
+    }
 
-            if (typeof platforms !== 'undefined' && Array.isArray(platforms)) {
-                const candidate = platforms.find(
-                    (p) =>
-                        p &&
-                        typeof p.x === 'number' &&
-                        typeof p.y === 'number' &&
-                        typeof p.width === 'number' &&
-                        x + powerupConfig.itemWidth > p.x &&
-                        x < p.x + p.width &&
-                        p.y < getGroundAtX(x) - 20
-                );
-                if (candidate) {
-                    y = candidate.y - powerupConfig.itemHeight - 12;
+  // ================= PARTE 2 DE 5 =================
+    function spawnPowerupsForLevel() {
+        runtime.items.length = 0;
+        runtime.popups.length = 0;
+        runtime.shatters.length = 0;
+        runtime.particles.length = 0;
+        runtime.shieldCharges = 0;
+        runtime.speedUntil = 0;
+
+        const p = window.player || (typeof player !== 'undefined' ? player : null);
+        if (p && runtime.basePlayerSpeed !== null) {
+            p.speed = runtime.basePlayerSpeed;
+            p.jumpPower = runtime.basePlayerJump;
+        }
+
+        if (!POWERUP_CONFIG.enabled || isLevel2Active()) return;
+
+        const lw = typeof window.levelWidth === 'number' && window.levelWidth > 800
+            ? window.levelWidth
+            : (typeof levelWidth === 'number' && levelWidth > 800 ? levelWidth : 4800);
+
+        const startX = 520;
+        const endX = Math.max(startX + 900, lw - 650);
+        const types = ['shield', 'speed', 'life'].sort(() => Math.random() - 0.5);
+        const step = (endX - startX) / (types.length + 1);
+        const plats = window.platforms || (typeof platforms !== 'undefined' ? platforms : null);
+
+        for (let i = 0; i < types.length; i++) {
+            const jitter = (Math.random() - 0.5) * Math.min(180, step * 0.3);
+            const x = Math.round(startX + step * (i + 1) + jitter);
+            const ground = getGroundAtX();
+            let y = ground - POWERUP_CONFIG.itemHeight - 16;
+
+            if (Array.isArray(plats)) {
+                for (let j = 0; j < plats.length; j++) {
+                    const plat = plats[j];
+                    if (
+                        plat &&
+                        typeof plat.x === 'number' &&
+                        typeof plat.y === 'number' &&
+                        typeof plat.width === 'number' &&
+                        x + POWERUP_CONFIG.itemWidth > plat.x &&
+                        x < plat.x + plat.width &&
+                        plat.y < ground - 20
+                    ) {
+                        y = plat.y - POWERUP_CONFIG.itemHeight - 14;
+                        break;
+                    }
                 }
             }
 
-            powerupRuntime.items.push({
-                id: `shield_pw_${i}`,
-                type: 'shield',
+            runtime.items.push({
+                id: `pw_${types[i]}_${i}`,
+                type: types[i],
                 x,
                 baseY: y,
                 y,
-                width: powerupConfig.itemWidth,
-                height: powerupConfig.itemHeight,
+                width: POWERUP_CONFIG.itemWidth,
+                height: POWERUP_CONFIG.itemHeight,
                 collected: false,
-                phase: i * 1.25
+                phase: i * 1.4
             });
         }
     }
 
     function addPickupPopup(x, y, text, color, now) {
-        if (!powerupConfig.showPickupPopup) return;
-        powerupRuntime.popups.push({
+        if (!POWERUP_CONFIG.showPickupPopup) return;
+        runtime.popups.push({
             x,
             y,
             text,
             color,
-            createdAt: now,
-            expiresAt: now + powerupConfig.popupDurationMs
+            expiresAt: now + POWERUP_CONFIG.popupDurationMs
         });
     }
 
-    function addShatterEffect(x, y, radius, now) {
-        powerupRuntime.shatters.push({
+    function addShatterEffect(x, y, radius, color, now) {
+        runtime.shatters.push({
             x,
             y,
             radius,
-            expiresAt: now + 320
+            color,
+            expiresAt: now + 340
         });
     }
 
-    function activateForceField(now) {
-        powerupRuntime.shieldCharges = Math.max(1, powerupConfig.shieldChargesOnPickup || 2);
-        if (typeof player !== 'undefined' && player && typeof player === 'object') {
-            player.forceFieldCharges = powerupRuntime.shieldCharges;
-        }
-        const px = typeof player !== 'undefined' && player && typeof player.x === 'number'
-            ? player.x + (player.width || 32) / 2
-            : 100;
-        const py = typeof player !== 'undefined' && player && typeof player.y === 'number'
-            ? player.y
-            : 300;
-        addPickupPopup(px, py - 10, `FUERO GREMIAL ${powerupRuntime.shieldCharges}`, powerupConfig.fieldColor, now);
-    }
 
-    function tryAbsorbHitWithForceField() {
-        if (!powerupConfig.enabled) return false;
-        if (powerupRuntime.shieldCharges <= 0) return false;
+  // ================= PARTE 3 DE 5 =================
+    function applyPickedItem(type, now) {
+        const p = window.player || (typeof player !== 'undefined' ? player : null);
+        const cx = p ? p.x + (p.width || 32) * 0.5 : 100;
+        const cy = p ? p.y + (p.height || 32) * 0.5 : 300;
 
-        const now = performance.now();
-        powerupRuntime.shieldCharges = Math.max(0, powerupRuntime.shieldCharges - 1);
-
-        if (typeof player !== 'undefined' && player && typeof player === 'object') {
-            player.forceFieldCharges = powerupRuntime.shieldCharges;
-            const currentInv = typeof player.invulnerable === 'number' ? player.invulnerable : 0;
-            player.invulnerable = Math.max(currentInv, powerupConfig.hitGraceInvulnFrames || 45);
-        }
-
-        const cx = typeof player !== 'undefined' && player && typeof player.x === 'number'
-            ? player.x + (player.width || 32) / 2
-            : 100;
-        const cy = typeof player !== 'undefined' && player && typeof player.y === 'number'
-            ? player.y + (player.height || 32) / 2
-            : 320;
-
-        if (powerupRuntime.shieldCharges > 0) {
-            addPickupPopup(cx, cy - 18, `FUERO GREMIAL (${powerupRuntime.shieldCharges} RESTA)`, powerupConfig.fieldCoreColor, now);
-        } else {
-            addShatterEffect(cx, cy, 34, now);
-            addPickupPopup(cx, cy - 18, 'ANO SIN COBERTURA', '#f87171', now);
-        }
-
-        return true;
-    }
-
-    function overlapsPlayer(item) {
-        if (typeof player === 'undefined' || !player) return false;
-        if (typeof checkCollision === 'function') {
-            try {
-                if (checkCollision(player, item)) return true;
-            } catch (e) {}
-        }
-
-        const px = typeof player.x === 'number' ? player.x : 0;
-        const py = typeof player.y === 'number' ? player.y : 0;
-        const pw = typeof player.width === 'number' ? player.width : 32;
-        const ph = typeof player.height === 'number' ? player.height : 32;
-
-        return (
-            px < item.x + item.width &&
-            px + pw > item.x &&
-            py < item.y + item.height &&
-            py + ph > item.y
-        );
-    }
-
-    function updatePowerups() {
-        if (!powerupConfig.enabled) return;
-        if (typeof gameRunning !== 'undefined' && !gameRunning) {
-            powerupRuntime.shieldCharges = 0;
-            return;
-        }
-
-        const now = performance.now();
-        if (now - powerupRuntime.lastUpdateAt < 2) return;
-        powerupRuntime.lastUpdateAt = now;
-
-        if (!powerupRuntime.items.length) {
-            spawnPowerupsForLevel();
-        }
-
-        powerupRuntime.popups = powerupRuntime.popups.filter((p) => now < p.expiresAt);
-        powerupRuntime.shatters = powerupRuntime.shatters.filter((s) => now < s.expiresAt);
-
-        for (const item of powerupRuntime.items) {
-            if (item.collected) continue;
-
-            item.y = item.baseY + Math.sin(now * powerupConfig.bobSpeed + item.phase) * powerupConfig.bobAmplitude;
-
-            if (overlapsPlayer(item)) {
-                item.collected = true;
-                activateForceField(now);
+        if (type === 'shield') {
+            runtime.shieldCharges = Math.max(1, POWERUP_CONFIG.shieldChargesOnPickup || 3);
+            if (p) p.forceFieldCharges = runtime.shieldCharges;
+            spawnEnergyParticles(cx, cy, 16, POWERUP_CONFIG.fieldCoreColor, 3.2);
+            addShatterEffect(cx, cy, 32, POWERUP_CONFIG.fieldColor, now);
+            addPickupPopup(cx, cy - 22, `FUERO GREMIAL +${runtime.shieldCharges}`, POWERUP_CONFIG.fieldCoreColor, now);
+        } else if (type === 'speed') {
+            if (p) {
+                if (runtime.basePlayerSpeed === null) runtime.basePlayerSpeed = p.speed || 4.5;
+                if (runtime.basePlayerJump === null) runtime.basePlayerJump = p.jumpPower || -12.5;
+                p.speed = runtime.basePlayerSpeed * POWERUP_CONFIG.speedMultiplier;
+                p.jumpPower = runtime.basePlayerJump + POWERUP_CONFIG.jumpBonus;
+            }
+            runtime.speedUntil = now + POWERUP_CONFIG.speedDurationMs;
+            spawnEnergyParticles(cx, cy, 14, '#4ade80', 3.0);
+            addPickupPopup(cx, cy - 22, '¡MATE ENERGIZANTE!', '#86efac', now);
+        } else if (type === 'life') {
+            spawnEnergyParticles(cx, cy, 14, '#f87171', 3.0);
+            if (typeof lives === 'number' && lives < 3) {
+                lives++;
+                if (typeof updateHUD === 'function') updateHUD();
+                addPickupPopup(cx, cy - 22, '+1 VIDA EXTRA', '#fca5a5', now);
+            } else {
+                if (typeof window.addScore === 'function') window.addScore(500);
+                addPickupPopup(cx, cy - 22, 'VIDA LLENA +500 PTS', '#fde047', now);
             }
         }
     }
 
-    function drawShieldItemFallback(c, item, now) {
-        const cx = item.x + item.width / 2;
-        const cy = item.y + item.height / 2;
-        const r = Math.min(item.width, item.height) * 0.45;
-        const pulse = 0.25 + 0.12 * Math.sin(now * 0.008 + item.phase);
+    function tryAbsorbHitWithForceField() {
+        if (!POWERUP_CONFIG.enabled || isLevel2Active() || runtime.shieldCharges <= 0) return false;
 
-        c.save();
-        c.translate(cx, cy);
+        const p = window.player || (typeof player !== 'undefined' ? player : null);
+        const canvasH = (typeof canvas !== 'undefined' && canvas && canvas.height) ? canvas.height : 450;
+        if (p && typeof p.y === 'number' && p.y > canvasH) return false;
 
-        c.fillStyle = `rgba(56, 189, 248, ${pulse})`;
-        c.beginPath();
-        c.arc(0, 0, r * 1.35, 0, Math.PI * 2);
-        c.fill();
+        const now = performance.now();
+        runtime.shieldCharges = Math.max(0, runtime.shieldCharges - 1);
 
-        c.fillStyle = 'rgba(14, 165, 233, 0.35)';
-        c.strokeStyle = powerupConfig.fieldCoreColor;
-        c.lineWidth = 2;
-        c.beginPath();
-        c.arc(0, 0, r, 0, Math.PI * 2);
-        c.fill();
-        c.stroke();
+        if (p) {
+            p.forceFieldCharges = runtime.shieldCharges;
+            p.invulnerable = Math.max(p.invulnerable || 0, POWERUP_CONFIG.hitGraceInvulnFrames || 50);
+        }
 
-        c.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-        c.lineWidth = 1.2;
-        c.beginPath();
-        c.arc(-r * 0.18, -r * 0.18, r * 0.52, Math.PI * 0.9, Math.PI * 1.75);
-        c.stroke();
+        const cx = p ? p.x + (p.width || 32) * 0.5 : 100;
+        const cy = p ? p.y + (p.height || 32) * 0.5 : 320;
 
-        c.restore();
+        if (runtime.shieldCharges > 0) {
+            const color = runtime.shieldCharges === 1 ? POWERUP_CONFIG.warningColor : POWERUP_CONFIG.fieldCoreColor;
+            spawnEnergyParticles(cx, cy, 12, color, 2.8);
+            addShatterEffect(cx, cy, 30, color, now);
+            addPickupPopup(cx, cy - 20, `COBERTURA: ${runtime.shieldCharges} RESTA${runtime.shieldCharges > 1 ? 'N' : ''}`, color, now);
+        } else {
+            spawnEnergyParticles(cx, cy, 20, '#f87171', 3.6);
+            addShatterEffect(cx, cy, 40, '#f87171', now);
+            addPickupPopup(cx, cy - 20, 'SIN COBERTURA', '#f87171', now);
+        }
+
+        return true;
+    }
+// ================= PARTE 4 DE 5 =================
+    function updatePowerups() {
+        if (!POWERUP_CONFIG.enabled || isLevel2Active()) return;
+        if (typeof gameRunning !== 'undefined' && !gameRunning) {
+            runtime.shieldCharges = 0;
+            runtime.speedUntil = 0;
+            return;
+        }
+
+        const now = performance.now();
+        const p = window.player || (typeof player !== 'undefined' ? player : null);
+
+        if (runtime.items.length === 0) {
+            spawnPowerupsForLevel();
+        }
+
+        if (runtime.speedUntil > 0) {
+            if (now >= runtime.speedUntil) {
+                runtime.speedUntil = 0;
+                if (p && runtime.basePlayerSpeed !== null) {
+                    p.speed = runtime.basePlayerSpeed;
+                    p.jumpPower = runtime.basePlayerJump;
+                }
+            } else if (p && Math.abs(p.vx || 0) > 0.5 && Math.random() < 0.45) {
+                spawnEnergyParticles(p.x + p.width * 0.5, p.y + p.height * 0.75, 1, '#4ade80', 1.1);
+            }
+        }
+
+        for (let i = runtime.popups.length - 1; i >= 0; i--) {
+            if (now >= runtime.popups[i].expiresAt) runtime.popups.splice(i, 1);
+        }
+        for (let i = runtime.shatters.length - 1; i >= 0; i--) {
+            if (now >= runtime.shatters[i].expiresAt) runtime.shatters.splice(i, 1);
+        }
+        for (let i = runtime.particles.length - 1; i >= 0; i--) {
+            const pt = runtime.particles[i];
+            pt.x += pt.vx;
+            pt.y += pt.vy;
+            pt.alpha -= pt.decay;
+            if (pt.alpha <= 0) runtime.particles.splice(i, 1);
+        }
+
+        for (let i = 0; i < runtime.items.length; i++) {
+            const item = runtime.items[i];
+            if (item.collected) continue;
+
+            item.y = item.baseY + Math.sin(now * POWERUP_CONFIG.bobSpeed + item.phase) * POWERUP_CONFIG.bobAmplitude;
+
+            const hit = p && (typeof checkCollision === 'function'
+                ? checkCollision(p, item)
+                : (p.x < item.x + item.width && p.x + p.width > item.x && p.y < item.y + item.height && p.y + p.height > item.y));
+
+            if (hit) {
+                item.collected = true;
+                applyPickedItem(item.type, now);
+            }
+        }
+    }
+
+    function drawSingleItem(targetCtx, item, now) {
+        const cx = item.x + item.width * 0.5;
+        const cy = item.y + item.height * 0.5;
+        const r = Math.min(item.width, item.height) * 0.52;
+        const theme = item.type === 'speed' ? '74, 222, 128' : (item.type === 'life' ? '248, 113, 113' : '56, 189, 248');
+
+        targetCtx.save();
+        targetCtx.translate(cx, cy);
+
+        targetCtx.fillStyle = `rgba(${theme}, ${0.22 + 0.14 * Math.sin(now * 0.007 + item.phase)})`;
+        targetCtx.beginPath();
+        targetCtx.arc(0, 0, r * 1.45, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        const sp = runtime.sprites[item.type];
+        if (sp && sp.loaded && sp.img) {
+            targetCtx.drawImage(sp.img, -item.width * 0.5, -item.height * 0.5, item.width, item.height);
+        } else {
+            targetCtx.fillStyle = `rgba(${theme}, 0.5)`;
+            targetCtx.strokeStyle = '#ffffff';
+            targetCtx.lineWidth = 2;
+            targetCtx.beginPath();
+            targetCtx.arc(0, 0, r * 0.9, 0, Math.PI * 2);
+            targetCtx.fill();
+            targetCtx.stroke();
+
+            targetCtx.fillStyle = '#ffffff';
+            targetCtx.font = 'bold 13px sans-serif';
+            targetCtx.textAlign = 'center';
+            targetCtx.textBaseline = 'middle';
+            const symbol = item.type === 'speed' ? '⚡' : (item.type === 'life' ? '♥' : '🛡');
+            targetCtx.fillText(symbol, 0, 1);
+        }
+
+        targetCtx.restore();
     }
 
     function drawPlayerForceField(targetCtx, now) {
-        if (powerupRuntime.shieldCharges <= 0) return;
-        if (typeof player === 'undefined' || !player) return;
+        if (runtime.shieldCharges <= 0) return;
+        const p = window.player || (typeof player !== 'undefined' ? player : null);
+        if (!p) return;
 
-        const px = typeof player.x === 'number' ? player.x : 0;
-        const py = typeof player.y === 'number' ? player.y : 0;
-        const pw = typeof player.width === 'number' ? player.width : 32;
-        const ph = typeof player.height === 'number' ? player.height : 32;
+        const charges = runtime.shieldCharges;
+        const cx = p.x + (p.width || 32) * 0.5;
+        const cy = p.y + (p.height || 32) * 0.5;
+        const r = Math.max(p.width || 32, p.height || 32) * 0.78 + Math.sin(now * 0.01) * 1.8;
 
-        const cx = px + pw / 2;
-        const cy = py + ph / 2;
-        const baseRadius = Math.max(pw, ph) * 0.72;
-        const breathe = Math.sin(now * 0.012) * 1.5;
-        const r = baseRadius + breathe;
+        const isCritical = charges === 1;
+        const mainColor = isCritical ? '251, 191, 36' : (charges >= 3 ? '56, 189, 248' : '14, 165, 233');
+        const coreHex = isCritical ? '#fef08a' : '#e0f2fe';
 
         targetCtx.save();
 
-        const grad = targetCtx.createRadialGradient(
-            cx - r * 0.25,
-            cy - r * 0.25,
-            r * 0.15,
-            cx,
-            cy,
-            r
-        );
-        grad.addColorStop(0, 'rgba(186, 230, 253, 0.08)');
-        grad.addColorStop(0.75, 'rgba(56, 189, 248, 0.18)');
-        grad.addColorStop(1, 'rgba(56, 189, 248, 0.42)');
+        const grad = targetCtx.createRadialGradient(cx - r * 0.25, cy - r * 0.25, r * 0.1, cx, cy, r);
+        grad.addColorStop(0, `rgba(${mainColor}, 0.04)`);
+        grad.addColorStop(0.7, `rgba(${mainColor}, 0.16)`);
+        grad.addColorStop(1, `rgba(${mainColor}, 0.42)`);
 
         targetCtx.fillStyle = grad;
         targetCtx.beginPath();
         targetCtx.arc(cx, cy, r, 0, Math.PI * 2);
         targetCtx.fill();
 
-        targetCtx.strokeStyle = powerupRuntime.shieldCharges >= 2
-            ? powerupConfig.fieldCoreColor
-            : 'rgba(125, 211, 252, 0.75)';
-        targetCtx.lineWidth = powerupRuntime.shieldCharges >= 2 ? 2.4 : 1.6;
-        targetCtx.setLineDash(powerupRuntime.shieldCharges === 1 ? [6, 4] : []);
+        targetCtx.strokeStyle = `rgba(${mainColor}, ${isCritical ? (0.55 + 0.35 * Math.sin(now * 0.025)) : 0.85})`;
+        targetCtx.lineWidth = charges >= 3 ? 2.6 : 2;
+        if (isCritical) targetCtx.setLineDash([6, 4]);
         targetCtx.beginPath();
         targetCtx.arc(cx, cy, r, 0, Math.PI * 2);
         targetCtx.stroke();
         targetCtx.setLineDash([]);
 
-        targetCtx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
-        targetCtx.lineWidth = 1.5;
-        targetCtx.lineCap = 'round';
+        targetCtx.save();
+        targetCtx.translate(cx, cy);
+        targetCtx.rotate(now * 0.0035);
+        targetCtx.strokeStyle = `rgba(${mainColor}, 0.45)`;
+        targetCtx.lineWidth = 1.4;
+        targetCtx.setLineDash([8, 6]);
         targetCtx.beginPath();
-        targetCtx.arc(cx, cy, r * 0.82, -Math.PI * 0.85, -Math.PI * 0.35);
+        targetCtx.arc(0, 0, r * 0.86, 0, Math.PI * 2);
         targetCtx.stroke();
+        targetCtx.restore();
+
+        const orbitRadius = r + 5;
+        const baseAngle = now * 0.0045;
+        for (let i = 0; i < charges; i++) {
+            const angle = baseAngle + (Math.PI * 2 * i) / charges;
+            const ox = cx + Math.cos(angle) * orbitRadius;
+            const oy = cy + Math.sin(angle) * orbitRadius;
+
+            targetCtx.fillStyle = `rgba(${mainColor}, 0.4)`;
+            targetCtx.beginPath();
+            targetCtx.arc(ox, oy, 5.5, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            targetCtx.fillStyle = coreHex;
+            targetCtx.beginPath();
+            targetCtx.arc(ox, oy, 2.8, 0, Math.PI * 2);
+            targetCtx.fill();
+        }
 
         targetCtx.restore();
     }
-
+// ================= PARTE 5 DE 5 =================
     function drawPowerups(targetCtx) {
-        if (!powerupConfig.enabled || !targetCtx) return;
+        if (!POWERUP_CONFIG.enabled || !targetCtx || isLevel2Active()) return;
         if (typeof gameRunning !== 'undefined' && !gameRunning) return;
 
         const now = performance.now();
-        if (now - powerupRuntime.lastDrawAt < 2) return;
-        powerupRuntime.lastDrawAt = now;
+        const p = window.player || (typeof player !== 'undefined' ? player : null);
 
-        const sp = powerupRuntime.shieldSprite;
-        const hasPng = sp.loaded && sp.img && sp.img.complete && sp.img.naturalWidth > 0;
-
-        for (const item of powerupRuntime.items) {
-            if (item.collected) continue;
-
-            if (hasPng) {
-                targetCtx.save();
-                targetCtx.drawImage(
-                    sp.img,
-                    Math.round(item.x),
-                    Math.round(item.y),
-                    item.width,
-                    item.height
-                );
-                targetCtx.restore();
-            } else {
-                drawShieldItemFallback(targetCtx, item, now);
-            }
+        for (let i = 0; i < runtime.items.length; i++) {
+            if (!runtime.items[i].collected) drawSingleItem(targetCtx, runtime.items[i], now);
         }
 
         drawPlayerForceField(targetCtx, now);
 
-        for (const s of powerupRuntime.shatters) {
-            const left = Math.max(0, (s.expiresAt - now) / 320);
+        if (p && runtime.speedUntil > now) {
+            const ratio = (runtime.speedUntil - now) / POWERUP_CONFIG.speedDurationMs;
+            targetCtx.fillStyle = 'rgba(15, 23, 42, 0.7)';
+            targetCtx.fillRect(p.x, p.y - 10, p.width, 4);
+            targetCtx.fillStyle = '#4ade80';
+            targetCtx.fillRect(p.x, p.y - 10, p.width * ratio, 4);
+        }
+
+        for (let i = 0; i < runtime.particles.length; i++) {
+            const pt = runtime.particles[i];
             targetCtx.save();
-            targetCtx.strokeStyle = `rgba(186, 230, 253, ${left})`;
-            targetCtx.lineWidth = 2.5;
+            targetCtx.globalAlpha = Math.max(0, pt.alpha);
+            targetCtx.fillStyle = pt.color;
             targetCtx.beginPath();
-            targetCtx.arc(s.x, s.y, s.radius * (1.35 - left * 0.35), 0, Math.PI * 2);
+            targetCtx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+            targetCtx.fill();
+            targetCtx.restore();
+        }
+
+        for (let i = 0; i < runtime.shatters.length; i++) {
+            const s = runtime.shatters[i];
+            const left = Math.max(0, (s.expiresAt - now) / 340);
+            targetCtx.save();
+            targetCtx.strokeStyle = s.color || '#bae6fd';
+            targetCtx.globalAlpha = left;
+            targetCtx.lineWidth = 2.5 * left;
+            targetCtx.beginPath();
+            targetCtx.arc(s.x, s.y, s.radius * (1.4 - left * 0.4), 0, Math.PI * 2);
             targetCtx.stroke();
             targetCtx.restore();
         }
 
-        for (const p of powerupRuntime.popups) {
-            const ratio = Math.max(0, (p.expiresAt - now) / powerupConfig.popupDurationMs);
-            const rise = (1 - ratio) * 24;
+        for (let i = 0; i < runtime.popups.length; i++) {
+            const pop = runtime.popups[i];
+            const ratio = Math.max(0, (pop.expiresAt - now) / POWERUP_CONFIG.popupDurationMs);
             targetCtx.save();
             targetCtx.globalAlpha = ratio;
             targetCtx.font = 'bold 12px sans-serif';
             targetCtx.textAlign = 'center';
-            targetCtx.fillStyle = p.color || '#ffffff';
-            targetCtx.fillText(p.text, Math.round(p.x), Math.round(p.y - rise));
+            targetCtx.fillStyle = pop.color || '#ffffff';
+            targetCtx.fillText(pop.text, Math.round(pop.x), Math.round(pop.y - (1 - ratio) * 26));
             targetCtx.restore();
         }
     }
 
-    window.setPowerupSources = function (opts = {}) {
-        if (typeof opts.shieldSpriteSrc === 'string') {
-            powerupConfig.shieldSpriteSrc = opts.shieldSpriteSrc;
+    window.drawPowerups = drawPowerups;
+    loadAllPowerupSprites();
+
+    function attachHooks() {
+        if (typeof window.loseLife === 'function' && !window.loseLife._forceFieldHooked) {
+            const origLoseLife = window.loseLife;
+            window.loseLife = function (...args) {
+                if (tryAbsorbHitWithForceField()) return;
+                return origLoseLife.apply(this, args);
+            };
+            window.loseLife._forceFieldHooked = true;
         }
-        if (typeof opts.externalConfigUrl === 'string') {
-            powerupConfig.externalConfigUrl = opts.externalConfigUrl;
+        if (typeof window.initLevel === 'function' && !window.initLevel._powerupsHooked) {
+            const origInit = window.initLevel;
+            window.initLevel = function (...args) {
+                const res = origInit.apply(this, args);
+                spawnPowerupsForLevel();
+                return res;
+            };
+            window.initLevel._powerupsHooked = true;
         }
-        if (typeof opts.spawnCount === 'number') {
-            powerupConfig.spawnCount = opts.spawnCount;
+        if (typeof window.update === 'function' && !window.update._powerupsHooked) {
+            const origUpdate = window.update;
+            window.update = function (...args) {
+                const res = origUpdate.apply(this, args);
+                updatePowerups();
+                return res;
+            };
+            window.update._powerupsHooked = true;
         }
-        if (typeof opts.shieldChargesOnPickup === 'number') {
-            powerupConfig.shieldChargesOnPickup = opts.shieldChargesOnPickup;
-        }
-        loadShieldSprite();
-        loadExternalConfigIfNeeded();
-    };
+    }
 
-    loadExternalConfigIfNeeded();
-    loadShieldSprite();
-
-    (function hookPowerups() {
-        function tryHook() {
-            if (typeof loseLife === 'function' && !loseLife._forceFieldHooked) {
-                const origLoseLife = loseLife;
-                window.loseLife = function () {
-                    if (tryAbsorbHitWithForceField()) {
-                        return;
-                    }
-                    return origLoseLife.apply(this, arguments);
-                };
-                window.loseLife._forceFieldHooked = true;
-            }
-
-            if (typeof initLevel === 'function' && !initLevel._powerupsHooked) {
-                const origInit = initLevel;
-                window.initLevel = function () {
-                    const res = origInit.apply(this, arguments);
-                    spawnPowerupsForLevel();
-                    return res;
-                };
-                window.initLevel._powerupsHooked = true;
-            }
-
-            if (typeof update === 'function' && !update._powerupsHooked) {
-                const origUpdate = update;
-                window.update = function () {
-                    const res = origUpdate.apply(this, arguments);
-                    updatePowerups();
-                    return res;
-                };
-                window.update._powerupsHooked = true;
-            }
-
-            if (typeof draw === 'function' && !draw._powerupsHooked) {
-                const origDraw = draw;
-                window.draw = function () {
-                    const res = origDraw.apply(this, arguments);
-                    if (typeof ctx !== 'undefined' && ctx && typeof cameraX !== 'undefined') {
-                        ctx.save();
-                        ctx.translate(-cameraX, 0);
-                        drawPowerups(ctx);
-                        ctx.restore();
-                    }
-                    return res;
-                };
-                window.draw._powerupsHooked = true;
-            }
-        }
-
-        tryHook();
-        const id = setInterval(() => {
-            tryHook();
-            if (
-                (!typeof loseLife === 'function' || loseLife._forceFieldHooked) &&
-                typeof initLevel === 'function' && initLevel._powerupsHooked &&
-                typeof update === 'function' && update._powerupsHooked &&
-                typeof draw === 'function' && draw._powerupsHooked
-            ) {
-                clearInterval(id);
-            }
-        }, 100);
-        setTimeout(() => clearInterval(id), 5000);
-    })();
+    attachHooks();
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', attachHooks, { once: true });
+    }
 }
+
+
+  
+  

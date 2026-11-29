@@ -17,10 +17,10 @@ if (!window._level2ConfigSingleton) {
             signEveryPx: 1000,
             signSrcs: ['', '', '', ''],
             signLabels: [
-                'TRAMO 1000 PX',
-                'TRAMO 2000 PX',
-                'TRAMO 3000 PX',
-                'TRAMO 4000 PX'
+                ' BULNES',
+                'DOLORES PRATZ',
+                'DIAZ VELEZ',
+                'GENERAL PAZ'
             ]
         },
 

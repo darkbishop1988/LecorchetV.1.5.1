@@ -7,22 +7,14 @@ if (!window._cinematicMenuSingleton) {
     const cinematicMenuConfig = {
         enabled: true,
         titleText: '',
-        subtitleText: '' ,
-        tapPromptText: 'Toca la pantalla para jugar',
-        footerText: ' De poronga studio - since 2026',
-        // Ruta a imagen personalizada (ej: './assets/menu-fondo.jpg'). Dejá '' para fondo limpio
-        bgImageSrc: 'assets/portada.jpg',
-        fallbackBackground: 'transparent',
-        // Color detrás de la imagen si sobran márgenes con "contain"
-        backdropFillColor: '#090d16',
-        // 'contain' = se ve entera sin agrandar/recortar | 'cover' = llena toda la pantalla
-        bgFitMode: 'contain',
-        particleCount: 28
-    };
-
-    const cinematicState = {
-        particles: [],
-        rafId: null
+        subtitleText: '',
+        tapPromptText: 'JUGAR',
+        footerText: 'Poronga Games · since 2026',
+        bgImageSrc: 'assets/portada2.jpg',
+        fallbackBackground: '#060913',
+        backdropFillColor: '#060913',
+        // '100% 100%' = ocupa toda la pantalla completa sin bordes negros | 'contain' = se ve entera sin deformar
+        bgFitMode: '100% 100%'
     };
 
     function injectCinematicMenuStyles() {
@@ -35,13 +27,15 @@ if (!window._cinematicMenuSingleton) {
             #cinematic-title-screen {
                 position: fixed;
                 inset: 0;
+                width: 100%;
+                height: 100%;
                 z-index: 9990;
                 display: flex;
                 align-items: center;
                 justify-content: flex-start;
                 cursor: pointer;
-                background-color: ${cinematicMenuConfig.backdropFillColor || 'transparent'};
-                background-size: ${cinematicMenuConfig.bgFitMode || 'contain'};
+                background-color: ${cinematicMenuConfig.backdropFillColor || '#060913'};
+                background-size: ${cinematicMenuConfig.bgFitMode || '100% 100%'};
                 background-position: center center;
                 background-repeat: no-repeat;
                 overflow: hidden;
@@ -54,128 +48,130 @@ if (!window._cinematicMenuSingleton) {
                 display: none !important;
             }
 
-            #cinematic-bg-canvas {
+            #cinematic-title-screen::before {
+                content: '';
                 position: absolute;
                 inset: 0;
-                width: 100%;
-                height: 100%;
                 pointer-events: none;
                 z-index: 1;
-            }
-
-            #cinematic-vignette {
-                display: none;
+                background:
+                    linear-gradient(180deg, rgba(6, 9, 19, 0.36) 0%, transparent 22%, transparent 85%, rgba(6, 9, 19, 0.25) 100%);
             }
 
             .cine-content {
                 position: relative;
                 z-index: 3;
-                padding: 40px 6vw;
-                max-width: 660px;
-                width: 100%;
-            }
-
-            .cine-brand {
-                margin-bottom: 36px;
-            }
-
-            .cine-title {
-                margin: 0;
-                font-size: clamp(2.55rem, 5.4vw, 4rem);
-                font-weight: 900;
-                letter-spacing: 0.2em;
-                text-transform: uppercase;
-                color: #ffffff;
-                line-height: 1.02;
-                -webkit-text-stroke: 1.2px rgba(15, 23, 42, 0.65);
-                text-shadow:
-                    0 3px 0 rgba(15, 23, 42, 0.65),
-                    0 6px 18px rgba(0, 0, 0, 0.78),
-                    0 0 28px rgba(255, 255, 255, 0.28);
-            }
-
-            .cine-title-accent {
-                width: 84px;
-                height: 3px;
-                margin-top: 14px;
-                border-radius: 999px;
-                background: linear-gradient(90deg, #ffffff 0%, rgba(255, 255, 255, 0.12) 100%);
-                box-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
-            }
-
-            .cine-subtitle {
-                margin: 10px 0 0;
-                font-size: 0.92rem;
-                font-weight: 800;
-                letter-spacing: 0.34em;
-                color: #f8fafc;
-                text-transform: uppercase;
-                text-shadow: 0 2px 8px rgba(0, 0, 0, 0.88);
+                padding: 0 0 0 clamp(24px, 6vw, 76px);
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                justify-content: center;
             }
 
             .cine-tap-prompt {
+                position: relative;
                 display: inline-flex;
                 align-items: center;
-                gap: 10px;
-                padding: 10px 22px;
-                border-radius: 999px;
-                border: 1.5px solid rgba(255, 255, 255, 0.85);
-                background: rgba(15, 23, 42, 0.25);
-                font-size: clamp(1rem, 2.1vw, 1.25rem);
-                font-weight: 800;
-                letter-spacing: 0.14em;
+                justify-content: center;
+                gap: 12px;
+                padding: 8px 14px;
+                border: none;
+                border-radius: 0;
+                background: transparent;
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
+                box-shadow: none;
+                font-size: clamp(1.25rem, 2.7vw, 1.75rem);
+                font-weight: 900;
+                letter-spacing: 0.22em;
                 text-transform: uppercase;
                 color: #ffffff;
+                -webkit-text-stroke: 1px rgba(0, 0, 0, 0.75);
                 text-shadow:
-                    0 2px 2px rgba(0, 0, 0, 0.95),
-                    0 4px 12px rgba(0, 0, 0, 0.85);
-                box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
-                animation: cinePulse 1.8s ease-in-out infinite;
+                    0 2px 0 rgba(0, 0, 0, 0.95),
+                    0 4px 12px rgba(0, 0, 0, 0.95),
+                    0 0 18px rgba(250, 204, 21, 0.45);
+                transition: transform 0.14s ease, color 0.14s ease, text-shadow 0.14s ease;
+                animation: cineGhostPulse 2s ease-in-out infinite;
             }
 
-            @keyframes cinePulse {
+            .cine-play-icon {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                color: #facc15;
+                font-size: 0.95em;
+                background: transparent;
+                box-shadow: none;
+                text-shadow:
+                    0 2px 0 rgba(0, 0, 0, 0.95),
+                    0 0 14px rgba(250, 204, 21, 0.75);
+                flex-shrink: 0;
+            }
+
+            #cinematic-title-screen:hover .cine-tap-prompt {
+                color: #fef08a;
+                transform: translateX(4px) scale(1.04);
+                text-shadow:
+                    0 2px 0 rgba(0, 0, 0, 0.95),
+                    0 6px 16px rgba(0, 0, 0, 1),
+                    0 0 24px rgba(250, 204, 21, 0.75);
+            }
+
+            #cinematic-title-screen:active .cine-tap-prompt {
+                transform: translateX(2px) scale(0.98);
+            }
+
+            @keyframes cineGhostPulse {
                 0%, 100% {
                     opacity: 1;
                     transform: scale(1);
                 }
                 50% {
-                    opacity: 0.72;
+                    opacity: 0.78;
                     transform: scale(1.03);
                 }
             }
 
-            .cine-bottom-legend {
+            /* Leyenda arriba al centro */
+            .cine-top-legend {
                 position: fixed;
                 left: 50%;
-                bottom: 18px;
+                top: 18px;
                 transform: translateX(-50%);
                 z-index: 4;
                 margin: 0;
-                padding: 6px 20px;
+                padding: 7px 24px;
                 border-radius: 999px;
-                border: 1.5px solid rgba(255, 255, 255, 0.72);
-                background: rgba(15, 23, 42, 0.28);
-                font-size: 16px;
-                font-weight: 700;
-                letter-spacing: 0.08em;
-                color: #ffffff;
+                border: 1.5px solid rgba(250, 204, 21, 0.55);
+                background: rgba(2, 6, 23, 0.58);
+                backdrop-filter: blur(6px);
+                -webkit-backdrop-filter: blur(6px);
+                font-size: clamp(13px, 1.8vw, 16px);
+                font-weight: 900;
+                letter-spacing: 0.16em;
+                text-transform: uppercase;
+                color: #fef08a;
                 text-align: center;
                 white-space: nowrap;
-                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-                text-shadow:
-                    0 1px 2px rgba(0, 0, 0, 0.95),
-                    0 3px 10px rgba(0, 0, 0, 0.85);
+                text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+                box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
                 pointer-events: none;
             }
 
-            @media (max-width: 600px) {
+            @media (max-width: 640px) {
                 .cine-content {
-                    padding: 28px 24px;
+                    padding-left: 20px;
                 }
-                .cine-bottom-legend {
-                    bottom: 14px;
-                    max-width: 94vw;
+                .cine-tap-prompt {
+                    padding: 6px 10px;
+                    gap: 9px;
+                }
+                .cine-top-legend {
+                    top: 14px;
+                    max-width: 92vw;
                     padding: 6px 16px;
+                    font-size: 12px;
                     white-space: normal;
                 }
             }
@@ -197,64 +193,13 @@ if (!window._cinematicMenuSingleton) {
     function applyCustomBackground(screenEl) {
         if (!screenEl) return;
         const src = (cinematicMenuConfig.bgImageSrc || '').trim();
-        screenEl.style.backgroundSize = cinematicMenuConfig.bgFitMode || 'contain';
+        screenEl.style.backgroundSize = cinematicMenuConfig.bgFitMode || '100% 100%';
         screenEl.style.backgroundPosition = 'center center';
         screenEl.style.backgroundRepeat = 'no-repeat';
         if (src) {
             screenEl.style.backgroundImage = `url("${src}")`;
         } else {
-            screenEl.style.backgroundImage = cinematicMenuConfig.fallbackBackground || 'none';
-        }
-    }
-
-    function initAmbientParticles(bgCanvas) {
-        if (!bgCanvas) return;
-        const count = cinematicMenuConfig.particleCount || 28;
-        cinematicState.particles = [];
-        for (let i = 0; i < count; i++) {
-            cinematicState.particles.push({
-                x: Math.random() * (window.innerWidth || 1280),
-                y: Math.random() * (window.innerHeight || 720),
-                size: 1.2 + Math.random() * 2,
-                vx: 0.4 + Math.random() * 0.9,
-                vy: 0.15 + Math.random() * 0.45,
-                alpha: 0.25 + Math.random() * 0.45
-            });
-        }
-
-        function resizeBg() {
-            bgCanvas.width = window.innerWidth || 1280;
-            bgCanvas.height = window.innerHeight || 720;
-        }
-        resizeBg();
-        window.addEventListener('resize', resizeBg);
-
-        const bctx = bgCanvas.getContext('2d');
-        function renderParticles() {
-            const screenEl = document.getElementById('cinematic-title-screen');
-            if (!screenEl || screenEl.classList.contains('hidden-cine')) {
-                cinematicState.rafId = null;
-                return;
-            }
-            if (bctx) {
-                bctx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
-                for (const p of cinematicState.particles) {
-                    p.x += p.vx;
-                    p.y += p.vy;
-                    if (p.x > bgCanvas.width + 10) p.x = -10;
-                    if (p.y > bgCanvas.height + 10) p.y = -10;
-
-                    bctx.fillStyle = `rgba(255, 255, 255, ${p.alpha})`;
-                    bctx.beginPath();
-                    bctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-                    bctx.fill();
-                }
-            }
-            cinematicState.rafId = requestAnimationFrame(renderParticles);
-        }
-
-        if (!cinematicState.rafId) {
-            cinematicState.rafId = requestAnimationFrame(renderParticles);
+            screenEl.style.backgroundImage = cinematicMenuConfig.fallbackBackground || '#060913';
         }
     }
 
@@ -262,10 +207,6 @@ if (!window._cinematicMenuSingleton) {
         const screenEl = document.getElementById('cinematic-title-screen');
         if (screenEl) {
             screenEl.classList.add('hidden-cine');
-        }
-        if (cinematicState.rafId) {
-            cancelAnimationFrame(cinematicState.rafId);
-            cinematicState.rafId = null;
         }
         hideLegacyMenus();
 
@@ -287,17 +228,13 @@ if (!window._cinematicMenuSingleton) {
             screenEl = document.createElement('div');
             screenEl.id = 'cinematic-title-screen';
             screenEl.innerHTML = `
-                <canvas id="cinematic-bg-canvas"></canvas>
-                <div id="cinematic-vignette"></div>
+                <p class="cine-top-legend">${cinematicMenuConfig.footerText}</p>
                 <div class="cine-content">
-                    <div class="cine-brand">
-                        <h1 class="cine-title">${cinematicMenuConfig.titleText}</h1>
-                        <div class="cine-title-accent"></div>
-                        <p class="cine-subtitle">${cinematicMenuConfig.subtitleText}</p>
+                    <div class="cine-tap-prompt">
+                        <span class="cine-play-icon">▶</span>
+                        <span>${cinematicMenuConfig.tapPromptText}</span>
                     </div>
-                    <div class="cine-tap-prompt">${cinematicMenuConfig.tapPromptText}</div>
                 </div>
-                <p class="cine-bottom-legend">${cinematicMenuConfig.footerText}</p>
             `;
             document.body.appendChild(screenEl);
 
@@ -317,7 +254,6 @@ if (!window._cinematicMenuSingleton) {
         applyCustomBackground(screenEl);
         screenEl.classList.remove('hidden-cine');
         setTimeout(() => hideLegacyMenus(), 60);
-        initAmbientParticles(document.getElementById('cinematic-bg-canvas'));
     }
 
     function hookMenuFlow() {
@@ -331,7 +267,7 @@ if (!window._cinematicMenuSingleton) {
         }
     }
 
-    window.setCinematicMenuBackground = function (imgUrl, fitMode = 'contain') {
+    window.setCinematicMenuBackground = function (imgUrl, fitMode = '100% 100%') {
         cinematicMenuConfig.bgImageSrc = imgUrl || '';
         if (fitMode) cinematicMenuConfig.bgFitMode = fitMode;
         applyCustomBackground(document.getElementById('cinematic-title-screen'));

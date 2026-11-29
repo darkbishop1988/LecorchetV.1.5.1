@@ -1,8 +1,9 @@
 // ==========================================
-// 1. TU PERSONAJE DEFINIDO (CONFIGURACIÓN FIJA)
+// 1. PERSONAJES DEFINIDOS (CONFIGURACIÓN FIJA)
 // ==========================================
-// Poné la ruta de tu PNG con transparencia (ej: './assets/mi-personaje.png') o null
-const PLAYER_SPRITE_IMAGE = 'assets/corcho.png';
+const PLAYER_SPRITE_IMAGE = 'assets/corcho1.png';
+const ENEMY_SPRITE_IMAGE  = 'assets/laucha.png';
+const BOSS_SPRITE_IMAGE   = 'assets/flaco.png';
 
 // Colores fijos de respaldo si no usás PNG o mientras carga
 const FIXED_PLAYER_STYLE = {
@@ -12,32 +13,29 @@ const FIXED_PLAYER_STYLE = {
     accessory: 'mustache'
 };
 
-// Sprites fijos opcionales para enemigos y boss (poné la ruta de tu PNG o null)
-const ENEMY_SPRITE_IMAGE = "assets/laucha.png";
-const BOSS_SPRITE_IMAGE = "assets/sprite2.png";
-
 // ==========================================
 // 2. ESTADO Y CARGA DE SPRITES PNG
 // ==========================================
 const customSprites = {
-    player: { img: null, loaded: false, src: './assets/mosquito.png' },
-    enemy:  { img: null, loaded: false, src: 'assets/mosquito.png' },
-    boss:   { img: null, loaded: false, src: 'assets/sprite2.png' }
+    player: { img: null, loaded: false, src: '' },
+    enemy:  { img: null, loaded: false, src: '' },
+    boss:   { img: null, loaded: false, src: '' }
 };
 
 function loadSpriteSlot(slot, src) {
     slot.img = null;
     slot.loaded = false;
-    slot.src = src || '';
+    slot.src = (src || '').trim();
 
     if (!slot.src) return;
 
     const image = new Image();
     image.onload = () => {
         slot.img = image;
-        slot.loaded = true;
+        slot.loaded = image.naturalWidth > 0;
     };
     image.onerror = () => {
+        console.warn('No se encontró la imagen:', slot.src);
         slot.img = null;
         slot.loaded = false;
     };
@@ -50,7 +48,12 @@ function initSprites() {
     loadSpriteSlot(customSprites.boss, BOSS_SPRITE_IMAGE);
 }
 
-// Función vacía compatible por si algún llamado antiguo invoca setupSpriteInputs
+window.setCustomSprite = function (type, src) {
+    if (customSprites[type]) {
+        loadSpriteSlot(customSprites[type], src);
+    }
+};
+
 function setupSpriteInputs() {}
 
 initSprites();

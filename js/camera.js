@@ -134,15 +134,20 @@ if (!window._cameraModuleSingleton) {
 
         window.draw = function () {
             const nowMs = performance.now();
-            const z = cameraConfig.zoom || 1;
+            const isPlaying = typeof gameRunning === 'undefined' ? true : Boolean(gameRunning);
+            const z = isPlaying ? (cameraConfig.zoom || 1) : 1;
             const viewW = canvas.width / z;
             const viewH = canvas.height / z;
             const internalCamX = typeof cameraX !== 'undefined' ? cameraX : 0;
 
             drawCameraScrollBg(ctx, canvas, nowMs);
 
-            if (z === 1) {
+            if (!isPlaying || z === 1) {
+                camSmoothX = null;
+                camSmoothY = null;
+
                 ctx.save();
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
                 ctx.imageSmoothingEnabled = !cameraConfig.pixelArt;
                 originalDraw();
                 ctx.restore();

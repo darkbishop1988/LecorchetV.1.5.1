@@ -1,6 +1,4 @@
-// ==========================================
-// 1. REFERENCIAS AL DOM Y CONTEXTOS
-// ==========================================
+// ================= PARTE 1 DE 6 =================
 const canvas = document.getElementById('game-canvas');
 const ctx = canvas ? canvas.getContext('2d') : null;
 
@@ -31,9 +29,6 @@ function resizeCanvas() {
 
 window.addEventListener('resize', resizeCanvas);
 
-// ==========================================
-// 2. CONFIGURACIÓN Y ESTADO DEL JUEGO
-// ==========================================
 const GRAVITY = 0.6;
 
 let levelWidth = 4800;
@@ -69,13 +64,80 @@ const player = {
     invulnerable: 0
 };
 
-// ==========================================
-// 3. DISEÑO / GENERACIÓN DEL NIVEL
-// ==========================================
+// Conexiones globales
+window.player = player;
+window.GRAVITY = GRAVITY;
+
+// ================= PARTE 2 DE 6 =================
 let platforms = [];
 let coins = [];
 let enemies = [];
 let goalFlag = { x: 4650, y: 170, width: 14, height: 230 };
+
+function createLevelEnemies() {
+    return [
+        // Tipo 1: Patrullero terrestre
+        {
+            type: 'walker',
+            x: 450,
+            y: 352,
+            minX: 250,
+            maxX: 850
+        },
+        // Tipo 2: Saltarín
+        {
+            type: 'jumper',
+            x: 920,
+            y: 352,
+            minX: 750,
+            maxX: 1180,
+            customStats: {
+                jumpImpulse: -11.5,
+                points: 200
+            }
+        },
+        // Tipo 3: Volador
+        {
+            type: 'hover',
+            x: 1550,
+            y: 230,
+            minX: 1350,
+            maxX: 1950,
+            customStats: {
+                hoverSpeedX: 1.6,
+                hoverAmplitudeY: 28,
+                points: 250
+            }
+        },
+        // Enemigos extra más adelante
+        {
+            type: 'walker',
+            x: 2200,
+            y: 352,
+            minX: 1900,
+            maxX: 2650,
+            customStats: {
+                walkSpeed: 2.1,
+                alertSpeedMultiplier: 1.6,
+                fallbackColor: '#ef4444'
+            }
+        },
+        {
+            type: 'jumper',
+            x: 3100,
+            y: 352,
+            minX: 2880,
+            maxX: 3500
+        },
+        {
+            type: 'hover',
+            x: 3800,
+            y: 210,
+            minX: 3550,
+            maxX: 4200
+        }
+    ];
+}
 
 function applyFallbackLevel() {
     levelWidth = 4800;
@@ -93,13 +155,11 @@ function applyFallbackLevel() {
         { x: 600, y: 190, collected: false },
         { x: 640, y: 190, collected: false }
     ];
-    enemies = [
-        { x: 460, y: 368, width: 32, height: 32, vx: -1.5, minX: 300, maxX: 800, alive: true },
-        { x: 1450, y: 368, width: 32, height: 32, vx: -1.8, minX: 1340, maxX: 1850, alive: true }
-    ];
+    enemies = createLevelEnemies();
     goalFlag = { x: 4650, y: 170, width: 14, height: 230 };
 }
 
+// ================= PARTE 3 DE 6 =================
 function initLevel() {
     cameraX = 0;
     bossWarningTimer = 0;
@@ -116,7 +176,7 @@ function initLevel() {
 
     applyFallbackLevel();
 
-    let usedGeneratedSpawn = false;
+        let usedGeneratedSpawn = false;
     try {
         if (typeof generateRandomWorld === 'function') {
             const generated = generateRandomWorld();
@@ -124,7 +184,9 @@ function initLevel() {
                 levelWidth = generated.levelWidth || 4800;
                 platforms = generated.platforms;
                 coins = Array.isArray(generated.coins) ? generated.coins : coins;
-                enemies = Array.isArray(generated.enemies) ? generated.enemies : enemies;
+                enemies = (Array.isArray(generated.enemies) && generated.enemies.length > 0)
+                    ? generated.enemies
+                    : createLevelEnemies();
                 goalFlag = generated.goalFlag || goalFlag;
 
                 if (typeof initBoss === 'function') {
@@ -132,10 +194,16 @@ function initLevel() {
                     usedGeneratedSpawn = true;
                 }
             }
+
         }
     } catch (err) {
         console.error('Error al generar mundo aleatorio, usando respaldo:', err);
     }
+
+    window.enemies = enemies;
+    window.platforms = platforms;
+    window.levelWidth = levelWidth;
+    window.cameraX = cameraX;
 
     if (!usedGeneratedSpawn) {
         try {
@@ -148,9 +216,156 @@ function initLevel() {
     }
 }
 
-// ==========================================
-// 4. DIBUJO DEL PERSONAJE DEFINIDO
-// ==========================================
+function checkCollision(rect1, rect2) {
+    return (
+        rect1.x < rect2.x + rect2.width &&
+        rect1.x + rect1.width > rect2.x &&
+        rect1.y < rect2.y + rect2.height &&
+        rect1.y + rect1.height > rect2.y
+    );
+}
+
+function addScore(points) {
+    if (isLevel2Running()) return;
+    score += points;
+    updateHUD();
+}
+window.addScore = addScore;
+
+function update() {
+    if (isLevel2Running() || !gameRunning || !canvas) return;
+
+    if (player.invulnerable > 0) player.invulnerable--;
+    if (bossWarningTimer > 0) bossWarningTimer--;
+
+    const activeKeys = typeof keys !== 'undefined' ? keys : { moveX: 0, jump: false };
+
+    player.vx = activeKeys.moveX * player.speed;
+    if (activeKeys.moveX > 0.05) {
+        player.facingRight = true;
+    } else if (activeKeys.moveX < -0.05) {
+        player.facingRight = false;
+    }
+
+    if (activeKeys.jump && player.grounded) {
+        player.vy = player.jumpPower;
+        player.grounded = false;
+    }
+
+    player.vy += GRAVITY;
+
+    player.x += player.vx;
+    if (player.x < 0) player.x = 0;
+    if (player.x + player.width > levelWidth) player.x = levelWidth - player.width;
+
+    for (let plat of platforms) {
+        if (checkCollision(player, plat)) {
+            if (player.vx > 0) player.x = plat.x - player.width;
+            if (player.vx < 0) player.x = plat.x + plat.width;
+        }
+    }
+
+    player.y += player.vy;
+    player.grounded = false;
+
+    for (let plat of platforms) {
+        if (checkCollision(player, plat)) {
+            if (player.vy > 0) {
+                player.y = plat.y - player.height;
+                player.vy = 0;
+                player.grounded = true;
+            } else if (player.vy < 0) {
+                player.y = plat.y + plat.height;
+                player.vy = 0;
+            }
+        }
+    }
+
+  // ================= PARTE 4 DE 6 =================
+    if (player.y > canvas.height) {
+        loseLife();
+    }
+
+    for (let coin of coins) {
+        if (!coin.collected) {
+            const coinRect = { x: coin.x, y: coin.y, width: 18, height: 22 };
+            if (checkCollision(player, coinRect)) {
+                coin.collected = true;
+                coinsCount++;
+                addScore(100);
+            }
+        }
+    }
+
+    // Actualizar enemigos conectados
+    if (typeof window.runUnifiedEnemiesStep === 'function') {
+        window.runUnifiedEnemiesStep();
+    }
+
+    try {
+        if (typeof updateBoss === 'function') {
+            updateBoss({
+                player: player,
+                platforms: platforms,
+                levelWidth: levelWidth,
+                gravity: GRAVITY,
+                checkCollision: checkCollision,
+                addScore: addScore,
+                onPlayerHit: loseLife
+            });
+        }
+    } catch (err) {
+        console.error('Error en updateBoss:', err);
+    }
+
+    if (checkCollision(player, goalFlag)) {
+        const bossReady = typeof isBossDefeated === 'function' ? isBossDefeated() : true;
+        if (bossReady) {
+            addScore(1000);
+            endGame(true);
+        } else {
+            player.x = goalFlag.x - player.width - 8;
+            bossWarningTimer = 90;
+        }
+    }
+
+    cameraX = player.x - canvas.width / 3;
+    if (cameraX < 0) cameraX = 0;
+    if (cameraX > levelWidth - canvas.width) {
+        cameraX = Math.max(0, levelWidth - canvas.width);
+    }
+
+    window.cameraX = cameraX;
+    window.platforms = platforms;
+    window.levelWidth = levelWidth;
+}
+
+function loseLife() {
+    if (isLevel2Running()) return;
+    lives--;
+    updateHUD();
+
+    if (lives <= 0) {
+        endGame(false);
+    } else {
+        player.x = 60;
+        player.y = 250;
+        player.vx = 0;
+        player.vy = 0;
+        cameraX = 0;
+        window.cameraX = 0;
+        player.invulnerable = 90;
+    }
+}
+window.loseLife = loseLife;
+
+function updateHUD() {
+    if (isLevel2Running()) return;
+    if (scoreDisplay) scoreDisplay.textContent = score;
+    if (coinsDisplay) coinsDisplay.textContent = coinsCount;
+    if (livesDisplay) livesDisplay.textContent = lives;
+}
+// ================= PARTE 5 DE 6 =================
 function drawCharacter(context, x, y, width, height, facingRight, style) {
     if (!context) return;
     context.save();
@@ -228,171 +443,6 @@ function drawCharacter(context, x, y, width, height, facingRight, style) {
     context.restore();
 }
 
-// ==========================================
-// 5. FÍSICAS Y COLISIONES
-// ==========================================
-function checkCollision(rect1, rect2) {
-    return (
-        rect1.x < rect2.x + rect2.width &&
-        rect1.x + rect1.width > rect2.x &&
-        rect1.y < rect2.y + rect2.height &&
-        rect1.y + rect1.height > rect2.y
-    );
-}
-
-function addScore(points) {
-    if (isLevel2Running()) return;
-    score += points;
-    updateHUD();
-}
-
-function update() {
-    if (isLevel2Running() || !gameRunning || !canvas) return;
-
-    if (player.invulnerable > 0) player.invulnerable--;
-    if (bossWarningTimer > 0) bossWarningTimer--;
-
-    const activeKeys = typeof keys !== 'undefined' ? keys : { moveX: 0, jump: false };
-
-    player.vx = activeKeys.moveX * player.speed;
-    if (activeKeys.moveX > 0.05) {
-        player.facingRight = true;
-    } else if (activeKeys.moveX < -0.05) {
-        player.facingRight = false;
-    }
-
-    if (activeKeys.jump && player.grounded) {
-        player.vy = player.jumpPower;
-        player.grounded = false;
-    }
-
-    player.vy += GRAVITY;
-
-    player.x += player.vx;
-    if (player.x < 0) player.x = 0;
-    if (player.x + player.width > levelWidth) player.x = levelWidth - player.width;
-
-    for (let plat of platforms) {
-        if (checkCollision(player, plat)) {
-            if (player.vx > 0) player.x = plat.x - player.width;
-            if (player.vx < 0) player.x = plat.x + plat.width;
-        }
-    }
-
-    player.y += player.vy;
-    player.grounded = false;
-
-    for (let plat of platforms) {
-        if (checkCollision(player, plat)) {
-            if (player.vy > 0) {
-                player.y = plat.y - player.height;
-                player.vy = 0;
-                player.grounded = true;
-            } else if (player.vy < 0) {
-                player.y = plat.y + plat.height;
-                player.vy = 0;
-            }
-        }
-    }
-
-    if (player.y > canvas.height) {
-        loseLife();
-    }
-
-    for (let coin of coins) {
-        if (!coin.collected) {
-            const coinRect = { x: coin.x, y: coin.y, width: 18, height: 22 };
-            if (checkCollision(player, coinRect)) {
-                coin.collected = true;
-                coinsCount++;
-                addScore(100);
-            }
-        }
-    }
-
-    for (let enemy of enemies) {
-        if (!enemy.alive) continue;
-
-        enemy.x += enemy.vx;
-        if (enemy.x <= enemy.minX || enemy.x + enemy.width >= enemy.maxX) {
-            enemy.vx *= -1;
-        }
-
-        if (checkCollision(player, enemy)) {
-            const isStomping =
-                player.vy > 0 && (player.y + player.height - player.vy) <= enemy.y + 12;
-
-            if (isStomping) {
-                enemy.alive = false;
-                player.vy = -8;
-                addScore(200);
-            } else if (player.invulnerable === 0) {
-                loseLife();
-            }
-        }
-    }
-
-    try {
-        if (typeof updateBoss === 'function') {
-            updateBoss({
-                player: player,
-                platforms: platforms,
-                levelWidth: levelWidth,
-                gravity: GRAVITY,
-                checkCollision: checkCollision,
-                addScore: addScore,
-                onPlayerHit: loseLife
-            });
-        }
-    } catch (err) {
-        console.error('Error en updateBoss:', err);
-    }
-
-    if (checkCollision(player, goalFlag)) {
-        const bossReady = typeof isBossDefeated === 'function' ? isBossDefeated() : true;
-        if (bossReady) {
-            addScore(1000);
-            endGame(true);
-        } else {
-            player.x = goalFlag.x - player.width - 8;
-            bossWarningTimer = 90;
-        }
-    }
-
-    cameraX = player.x - canvas.width / 3;
-    if (cameraX < 0) cameraX = 0;
-    if (cameraX > levelWidth - canvas.width) {
-        cameraX = Math.max(0, levelWidth - canvas.width);
-    }
-}
-
-function loseLife() {
-    if (isLevel2Running()) return;
-    lives--;
-    updateHUD();
-
-    if (lives <= 0) {
-        endGame(false);
-    } else {
-        player.x = 60;
-        player.y = 250;
-        player.vx = 0;
-        player.vy = 0;
-        cameraX = 0;
-        player.invulnerable = 90;
-    }
-}
-
-function updateHUD() {
-    if (isLevel2Running()) return;
-    if (scoreDisplay) scoreDisplay.textContent = score;
-    if (coinsDisplay) coinsDisplay.textContent = coinsCount;
-    if (livesDisplay) livesDisplay.textContent = lives;
-}
-
-// ==========================================
-// 6. RENDERIZADO DEL MUNDO
-// ==========================================
 function drawBackgroundLayer() {
     if (!ctx || !canvas || isLevel2Running()) return;
     if (typeof menuState !== 'undefined' && menuState.customBgImage) {
@@ -458,49 +508,14 @@ function draw() {
         }
     }
 
-    const customEnemyImg =
-        typeof customSprites !== 'undefined' && customSprites.enemy && customSprites.enemy.img
-            ? customSprites.enemy.img
-            : null;
+    // Dibuja los enemigos de enemies.js
+    if (typeof window.drawUnifiedEnemies === 'function') {
+        window.drawUnifiedEnemies(ctx, true);
+    }
 
-    const enemyVisualW = 38;
-    const enemyVisualH = 38;
-
-    for (let enemy of enemies) {
-        if (!enemy.alive) continue;
-
-        const eDrawX = enemy.x - (enemyVisualW - enemy.width) / 2;
-        const eDrawY = enemy.y - (enemyVisualH - enemy.height);
-
-        if (customEnemyImg) {
-            ctx.save();
-            if (enemy.vx > 0) {
-                ctx.translate(eDrawX + enemyVisualW, eDrawY);
-                ctx.scale(-1, 1);
-                ctx.drawImage(customEnemyImg, 0, 0, enemyVisualW, enemyVisualH);
-            } else {
-                ctx.drawImage(customEnemyImg, eDrawX, eDrawY, enemyVisualW, enemyVisualH);
-            }
-            ctx.restore();
-        } else {
-            ctx.fillStyle = '#8b4513';
-            ctx.beginPath();
-            ctx.arc(enemy.x + 16, enemy.y + 16, 16, Math.PI, 0);
-            ctx.lineTo(enemy.x + 32, enemy.y + 24);
-            ctx.lineTo(enemy.x, enemy.y + 24);
-            ctx.closePath();
-            ctx.fill();
-
-            ctx.fillStyle = '#f5deb3';
-            ctx.fillRect(enemy.x + 8, enemy.y + 24, 16, 8);
-
-            ctx.fillStyle = '#fff';
-            ctx.fillRect(enemy.x + 7, enemy.y + 12, 5, 7);
-            ctx.fillRect(enemy.x + 20, enemy.y + 12, 5, 7);
-            ctx.fillStyle = '#000';
-            ctx.fillRect(enemy.x + 9, enemy.y + 14, 2, 4);
-            ctx.fillRect(enemy.x + 21, enemy.y + 14, 2, 4);
-        }
+    // Dibuja los 3 power-ups y el campo de fuerza dentro de la cámara (sin copias fantasma)
+    if (typeof window.drawPowerups === 'function') {
+        window.drawPowerups(ctx);
     }
 
     try {
@@ -510,7 +525,7 @@ function draw() {
     } catch (err) {
         console.error('Error en drawBoss:', err);
     }
-
+// ================= PARTE 6 DE 6 =================
     const bossCleared = typeof isBossDefeated === 'function' ? isBossDefeated() : true;
     ctx.fillStyle = '#fff';
     ctx.fillRect(goalFlag.x, goalFlag.y, 6, goalFlag.height);
@@ -534,8 +549,8 @@ function draw() {
         console.error('Error en drawCompanionAtGoal:', err);
     }
 
-    const playerVisualW = 38;
-    const playerVisualH = 38;
+    const playerVisualW = 45;
+    const playerVisualH = 55;
     const pDrawX = player.x - (playerVisualW - player.width) / 2;
     const pDrawY = player.y - (playerVisualH - player.height);
 
@@ -568,9 +583,6 @@ function gameLoop() {
     }
 }
 
-// ==========================================
-// 7. CONTROL DE FLUJO Y CONEXIÓN DE MÓDULOS
-// ==========================================
 function startGame() {
     window.isLevel2Active = false;
     window.currentGameLevel = 1;
@@ -668,3 +680,5 @@ if (document.readyState === 'loading') {
 } else {
     initGameModule();
 }
+
+  

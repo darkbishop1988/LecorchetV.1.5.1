@@ -1,393 +1,512 @@
-// ==========================================
-// LLUVIA DE BOMBAS CON SPRITE PNG EN LA ZONA DEL JEFE (js/boss-bomb-rain.js)
-// ==========================================
-if (!window._bossBombRainSingleton) {
-    window._bossBombRainSingleton = true;
+// ================= PARTE 1 DE 3 =================
+const BOSS_CONFIG = {
+    defaultWidth: 76,
+    defaultHeight: 96,
+    maxHp: 3,                    // Baja a 3 golpes en total
+    baseSpeed: 1.2,              // Camina despacio
+    enrageSpeedMultiplier: 1.15, // Apenas acelera en Modo Furia
+    evadeSpeedMultiplier: 1.8,
+    dashSpeedMultiplier: 1.9,    // Embestida suave y fácil de saltar
+    jumpForce: -8.2,
+    jumpInterval: 170,           // Salta muy poco
+    hitInvulnerability: 45,
+    evadeDuration: 24,
+    pointsPerHit: 300,
+    pointsOnDefeat: 1500,
+    attack: {
+        shootIntervalPhase1: 135, // Dispara cada ~2.2 segundos
+        shootIntervalPhase2: 120,
+        enrageShootInterval: 105, // En Modo Furia cada ~1.75 segundos
+        telegraphFrames: 30,      // Medio segundo de aviso brillante antes de disparar
+        initialDelay: 60,
+        projectileSpeed: 2.9,     // Proyectiles lentos
+        projWidth: 20,
+        projHeight: 15,
+        spreadY: 24,
+        angleSpread: 0.08
+    },
+    dash: {
+        cooldown: 320,            // Embiste rara vez
+        chargeFrames: 45,         // Aviso largo (!) antes de arrancar
+        durationFrames: 24
+    }
+};
 
-    const bossBombConfig = {
-        enabled: true,
-        triggerDistanceX: 950,        // A qué distancia en X del jefe/final empieza la lluvia
-        spawnIntervalMs: 1350,        // Cada cuánto cae una bomba
-        warningMs: 550,               // Aviso previo antes de caer
-        bombWidth: 20,
-        bombHeight: 26,
-        fallSpeed: 4.8,
-        explosionRadius: 30,
-        explosionDurationMs: 280,
-        maxActiveBombs: 6,
-        fallbackGroundY: 400,
-        // Ruta a tu PNG de la bomba (ej: './assets/bomba.png')
-        bombSpriteSrc: 'assets/informe.png',
-        // Escala visual del PNG (1.0 = exacto a bombWidth/bombHeight)
-        bombSpriteScale: 1.2,
-        // Rotación leve mientras cae (en radianes; 0 = sin rotar)
-        wobbleAngle: 0.12,
-        // Opcional: PNG de explosión (ej: './assets/explosion.png'). Dejá '' para usar el efecto por código
-        explosionSpriteSrc: ''
+const boss = {
+    x: 6000,
+    y: 304,
+    width: BOSS_CONFIG.defaultWidth,
+    height: BOSS_CONFIG.defaultHeight,
+    vx: -BOSS_CONFIG.baseSpeed,
+    vy: 0,
+    facingLeft: true,
+    minX: 5680,
+    maxX: 6180,
+    groundY: 400,
+    hp: BOSS_CONFIG.maxHp,
+    maxHp: BOSS_CONFIG.maxHp,
+    alive: true,
+    enraged: false,
+    hitCooldown: 0,
+    evadeTimer: 0,
+    jumpTimer: 25,
+    shootTimer: BOSS_CONFIG.attack.initialDelay,
+    isTelegraphingShot: false,
+    dashState: 'idle', // 'idle' | 'charging' | 'dashing'
+    dashTimer: BOSS_CONFIG.dash.cooldown,
+    dashDir: -1,
+    projectiles: []
+};
+
+const bossImg = new Image();
+let bossImgLoaded = false;
+bossImg.onload = () => {
+    bossImgLoaded = bossImg.naturalWidth > 0;
+};
+bossImg.onerror = () => {
+    bossImgLoaded = false;
+};
+bossImg.src = 'assets/boss.png';
+
+const bossProjectileImg = new Image();
+let bossProjectileLoaded = false;
+bossProjectileImg.onload = () => {
+    bossProjectileLoaded = bossProjectileImg.naturalWidth > 0;
+};
+bossProjectileImg.onerror = () => {
+    bossProjectileLoaded = false;
+};
+bossProjectileImg.src = 'assets/informe.png';
+
+function initBoss(spawnConfig = {}) {
+    const spawnX = typeof spawnConfig.x === 'number' ? spawnConfig.x : 6000;
+    boss.width = typeof spawnConfig.width === 'number' ? spawnConfig.width : BOSS_CONFIG.defaultWidth;
+    boss.height = typeof spawnConfig.height === 'number' ? spawnConfig.height : BOSS_CONFIG.defaultHeight;
+    boss.groundY = typeof spawnConfig.groundY === 'number' ? spawnConfig.groundY : 400;
+    boss.x = spawnX;
+    boss.y = typeof spawnConfig.y === 'number' ? spawnConfig.y : boss.groundY - boss.height;
+    boss.minX = typeof spawnConfig.minX === 'number' ? spawnConfig.minX : spawnX - 320;
+    boss.maxX = typeof spawnConfig.maxX === 'number' ? spawnConfig.maxX : spawnX + 180;
+
+    boss.vx = -BOSS_CONFIG.baseSpeed;
+    boss.vy = 0;
+    boss.facingLeft = true;
+    boss.hp = BOSS_CONFIG.maxHp;
+    boss.maxHp = BOSS_CONFIG.maxHp;
+    boss.alive = true;
+    boss.enraged = false;
+    boss.hitCooldown = 0;
+    boss.evadeTimer = 0;
+    boss.jumpTimer = 25;
+    boss.shootTimer = BOSS_CONFIG.attack.initialDelay;
+    boss.isTelegraphingShot = false;
+    boss.dashState = 'idle';
+    boss.dashTimer = BOSS_CONFIG.dash.cooldown;
+    boss.dashDir = -1;
+    boss.projectiles.length = 0;
+}
+
+function isBossDefeated() {
+    return !boss.alive;
+}
+// ================= PARTE 2 DE 3 =================
+function getBossPhaseStats() {
+    if (boss.hp <= 1) {
+        return {
+            shots: 2,
+            speedMult: BOSS_CONFIG.enrageSpeedMultiplier,
+            shootInterval: BOSS_CONFIG.attack.enrageShootInterval
+        };
+    }
+    return {
+        shots: 1,
+        speedMult: 1.0,
+        shootInterval: BOSS_CONFIG.attack.shootIntervalPhase1
     };
+}
 
-    const bossBombRuntime = {
-        bombs: [],
-        explosions: [],
-        lastSpawnAt: 0,
-        lastUpdateTime: 0,
-        lastDrawTime: 0,
-        bombSprite: { img: new Image(), loaded: false },
-        explosionSprite: { img: new Image(), loaded: false }
-    };
+function spawnBossProjectile(player, shotsCount) {
+    const atk = BOSS_CONFIG.attack;
+    const dirX = boss.facingLeft ? -1 : 1;
+    const spawnX = boss.facingLeft ? boss.x - atk.projWidth + 4 : boss.x + boss.width - 4;
+    const baseSpawnY = boss.y + boss.height * 0.45;
 
-    function loadBombSprites() {
-        bossBombRuntime.bombSprite.loaded = false;
-        if (bossBombConfig.bombSpriteSrc) {
-            const img = new Image();
-            img.onload = () => {
-                bossBombRuntime.bombSprite.img = img;
-                bossBombRuntime.bombSprite.loaded = true;
-            };
-            img.onerror = () => {
-                bossBombRuntime.bombSprite.loaded = false;
-            };
-            img.src = bossBombConfig.bombSpriteSrc;
-        }
-
-        bossBombRuntime.explosionSprite.loaded = false;
-        if (bossBombConfig.explosionSpriteSrc) {
-            const expImg = new Image();
-            expImg.onload = () => {
-                bossBombRuntime.explosionSprite.img = expImg;
-                bossBombRuntime.explosionSprite.loaded = true;
-            };
-            expImg.onerror = () => {
-                bossBombRuntime.explosionSprite.loaded = false;
-            };
-            expImg.src = bossBombConfig.explosionSpriteSrc;
-        }
+    let baseVy = 0;
+    const dy = (player.y + player.height * 0.5) - (baseSpawnY + atk.projHeight * 0.5);
+    if (Math.abs(dy) > 25) {
+        baseVy = Math.max(-1.2, Math.min(1.2, dy * 0.01));
     }
 
-    function resetBossBombRain() {
-        bossBombRuntime.bombs = [];
-        bossBombRuntime.explosions = [];
-        bossBombRuntime.lastSpawnAt = 0;
-    }
+    const count = Math.max(1, Math.min(2, shotsCount));
+    const mid = (count - 1) * 0.5;
+    const baseAngle = Math.atan2(baseVy, dirX * atk.projectileSpeed);
 
-    function getBossAnchorX() {
-        if (typeof boss !== 'undefined' && boss && typeof boss.x === 'number') {
-            return boss.x;
-        }
-        if (typeof goalFlag !== 'undefined' && goalFlag && typeof goalFlag.x === 'number') {
-            return goalFlag.x - 320;
-        }
-        const lw = typeof levelWidth === 'number' ? levelWidth : 4800;
-        return lw - 520;
-    }
+    for (let i = 0; i < count; i++) {
+        const offset = i - mid;
+        const angle = baseAngle + offset * atk.angleSpread;
 
-    function isInBossBombZone() {
-        if (!bossBombConfig.enabled) return false;
-        if (typeof gameRunning === 'undefined' || !gameRunning) return false;
-        if (typeof player === 'undefined' || !player || typeof player.x !== 'number') return false;
-
-        if (typeof isBossDefeated === 'function') {
-            try {
-                if (isBossDefeated()) return false;
-            } catch (e) {}
-        }
-
-        const bossX = getBossAnchorX();
-        return player.x >= bossX - bossBombConfig.triggerDistanceX;
-    }
-
-    function findFloorYAtX(x) {
-        if (typeof platforms === 'undefined' || !Array.isArray(platforms)) {
-            return bossBombConfig.fallbackGroundY;
-        }
-        const hits = platforms.filter(p =>
-            p &&
-            typeof p.x === 'number' &&
-            typeof p.y === 'number' &&
-            typeof p.width === 'number' &&
-            x >= p.x &&
-            x <= p.x + p.width
-        );
-        if (hits.length === 0) return bossBombConfig.fallbackGroundY;
-        hits.sort((a, b) => a.y - b.y);
-        return hits[0].y;
-    }
-
-    function spawnBossBomb(now) {
-        if (bossBombRuntime.bombs.length >= bossBombConfig.maxActiveBombs) return;
-
-        const viewLeft = typeof cameraX === 'number' ? cameraX : Math.max(0, (player?.x || 0) - 240);
-        const viewW = (typeof canvas !== 'undefined' && canvas && canvas.width) ? canvas.width : 800;
-        const maxWorldX = (typeof levelWidth === 'number' ? levelWidth : 4800) - 40;
-
-        const minX = Math.max(80, viewLeft + 40);
-        const maxX = Math.min(maxWorldX, viewLeft + viewW - 40);
-        const targetX = maxX > minX
-            ? minX + Math.random() * (maxX - minX)
-            : Math.max(80, (player?.x || 300) + (Math.random() * 260 - 130));
-
-        const targetFloorY = findFloorYAtX(targetX + bossBombConfig.bombWidth / 2);
-
-        bossBombRuntime.bombs.push({
-            x: targetX,
-            y: -bossBombConfig.bombHeight,
-            width: bossBombConfig.bombWidth,
-            height: bossBombConfig.bombHeight,
-            targetFloorY: targetFloorY,
-            spawnedAt: now,
-            warningUntil: now + bossBombConfig.warningMs
+        boss.projectiles.push({
+            x: spawnX,
+            y: baseSpawnY + offset * atk.spreadY,
+            width: atk.projWidth,
+            height: atk.projHeight,
+            vx: Math.cos(angle) * atk.projectileSpeed,
+            vy: Math.sin(angle) * atk.projectileSpeed
         });
     }
+}
 
-    function addExplosion(x, y, now) {
-        bossBombRuntime.explosions.push({
-            x: x,
-            y: y,
-            radius: bossBombConfig.explosionRadius,
-            expiresAt: now + bossBombConfig.explosionDurationMs
-        });
-    }
+function updateBoss(context) {
+    const { player, platforms, gravity, checkCollision, addScore, onPlayerHit } = context;
+    const worldLimitX = typeof context.levelWidth === 'number' ? context.levelWidth : 6500;
 
-    function updateBossBombRain() {
-        if (typeof gameRunning === 'undefined' || !gameRunning) {
-            bossBombRuntime.bombs = [];
-            bossBombRuntime.explosions = [];
-            return;
-        }
+    if (boss.alive) {
+        if (boss.hitCooldown > 0) boss.hitCooldown--;
+        if (boss.evadeTimer > 0) boss.evadeTimer--;
 
-        const now = performance.now();
-        if (now - bossBombRuntime.lastUpdateTime < 2) return;
-        bossBombRuntime.lastUpdateTime = now;
+        boss.enraged = boss.hp <= 1;
+        const phase = getBossPhaseStats();
+        const currentSpeed = BOSS_CONFIG.baseSpeed * phase.speedMult;
 
-        bossBombRuntime.explosions = bossBombRuntime.explosions.filter(ex => now < ex.expiresAt);
+        const playerNearBoss =
+            player.x + player.width >= boss.minX - 240 &&
+            player.x <= boss.maxX + 180;
 
-        if (isInBossBombZone()) {
-            if (now - bossBombRuntime.lastSpawnAt >= bossBombConfig.spawnIntervalMs) {
-                bossBombRuntime.lastSpawnAt = now;
-                spawnBossBomb(now);
+        const playerCenter = player.x + player.width * 0.5;
+        const bossCenter = boss.x + boss.width * 0.5;
+        const onGround = boss.y >= boss.groundY - boss.height;
+
+        if (boss.evadeTimer > 0) {
+            const evadeSpeed = BOSS_CONFIG.baseSpeed * BOSS_CONFIG.evadeSpeedMultiplier;
+            const moveSign = boss.vx >= 0 ? 1 : -1;
+            boss.vx = moveSign * evadeSpeed;
+            boss.x += boss.vx;
+            boss.facingLeft = boss.vx < 0;
+        } else if (boss.dashState === 'charging') {
+            boss.vx = 0;
+            boss.facingLeft = playerCenter < bossCenter;
+            boss.dashDir = boss.facingLeft ? -1 : 1;
+            boss.dashTimer--;
+
+            if (boss.dashTimer <= 0) {
+                boss.dashState = 'dashing';
+                boss.dashTimer = BOSS_CONFIG.dash.durationFrames;
             }
-        }
+        } else if (boss.dashState === 'dashing') {
+            const dashSpeed = BOSS_CONFIG.baseSpeed * BOSS_CONFIG.dashSpeedMultiplier;
+            boss.vx = boss.dashDir * dashSpeed;
+            boss.x += boss.vx;
+            boss.facingLeft = boss.dashDir < 0;
+            boss.dashTimer--;
 
-        for (let i = bossBombRuntime.bombs.length - 1; i >= 0; i--) {
-            const b = bossBombRuntime.bombs[i];
-            if (now < b.warningUntil) continue;
+            if (boss.dashTimer <= 0 || boss.x <= boss.minX || boss.x + boss.width >= boss.maxX) {
+                boss.dashState = 'idle';
+                boss.dashTimer = BOSS_CONFIG.dash.cooldown;
+                boss.vx = boss.dashDir * currentSpeed;
+            }
+        } else {
+            const telegraphSlowdown = boss.isTelegraphingShot ? 0.1 : 1;
+            const moveSign = boss.vx >= 0 ? 1 : -1;
+            boss.vx = moveSign * currentSpeed * telegraphSlowdown;
+            boss.x += boss.vx;
 
-            b.y += bossBombConfig.fallSpeed;
+            if (playerNearBoss) {
+                boss.facingLeft = playerCenter < bossCenter;
+            } else {
+                boss.facingLeft = boss.vx < 0;
+            }
 
-            if (typeof player !== 'undefined' && player && typeof checkCollision === 'function') {
-                if (checkCollision(player, b)) {
-                    addExplosion(b.x + b.width / 2, b.y + b.height / 2, now);
-                    bossBombRuntime.bombs.splice(i, 1);
-                    if (player.invulnerable === 0 && typeof loseLife === 'function') {
-                        loseLife();
-                    }
-                    continue;
+            if (boss.enraged && playerNearBoss && onGround && !boss.isTelegraphingShot) {
+                boss.dashTimer--;
+                if (boss.dashTimer <= 0) {
+                    boss.dashState = 'charging';
+                    boss.dashTimer = BOSS_CONFIG.dash.chargeFrames;
                 }
             }
+        }
 
-            if (b.y + b.height >= b.targetFloorY) {
-                addExplosion(b.x + b.width / 2, b.targetFloorY, now);
-                bossBombRuntime.bombs.splice(i, 1);
+        if (boss.x <= boss.minX) {
+            boss.x = boss.minX;
+            boss.vx = Math.abs(boss.vx) || currentSpeed;
+        } else if (boss.x + boss.width >= boss.maxX) {
+            boss.x = boss.maxX - boss.width;
+            boss.vx = -(Math.abs(boss.vx) || currentSpeed);
+        }
+
+        if (playerNearBoss && onGround && boss.dashState === 'idle' && boss.evadeTimer === 0) {
+            boss.jumpTimer--;
+            if (boss.jumpTimer <= 0) {
+                boss.vy = BOSS_CONFIG.jumpForce;
+                boss.jumpTimer = boss.enraged
+                    ? Math.round(BOSS_CONFIG.jumpInterval * 0.85)
+                    : BOSS_CONFIG.jumpInterval;
+            }
+        }
+
+        if (playerNearBoss && boss.dashState === 'idle' && boss.evadeTimer === 0) {
+            boss.shootTimer--;
+            boss.isTelegraphingShot = boss.shootTimer <= BOSS_CONFIG.attack.telegraphFrames && boss.shootTimer > 0;
+
+            if (boss.shootTimer <= 0) {
+                boss.isTelegraphingShot = false;
+                spawnBossProjectile(player, phase.shots);
+                boss.shootTimer = phase.shootInterval;
+            }
+        } else {
+            boss.isTelegraphingShot = false;
+        }
+
+        boss.vy += gravity;
+        boss.y += boss.vy;
+        if (boss.y + boss.height >= boss.groundY) {
+            boss.y = boss.groundY - boss.height;
+            boss.vy = 0;
+        }
+
+        if (checkCollision(player, boss)) {
+            const isStomping =
+                player.vy > 0 &&
+                (player.y + player.height - player.vy) <= boss.y + boss.height * 0.42;
+
+            if (isStomping && boss.hitCooldown === 0) {
+                boss.hp--;
+                boss.hitCooldown = BOSS_CONFIG.hitInvulnerability;
+                boss.evadeTimer = BOSS_CONFIG.evadeDuration;
+                boss.dashState = 'idle';
+                boss.dashTimer = BOSS_CONFIG.dash.cooldown;
+                boss.isTelegraphingShot = false;
+
+                const runRight = playerCenter < bossCenter;
+                boss.vx = (runRight ? 1 : -1) * BOSS_CONFIG.baseSpeed * BOSS_CONFIG.evadeSpeedMultiplier;
+
+                player.vy = -10.8;
+                addScore(BOSS_CONFIG.pointsPerHit);
+
+                if (boss.hp <= 0) {
+                    boss.alive = false;
+                    boss.projectiles.length = 0;
+                    addScore(BOSS_CONFIG.pointsOnDefeat);
+                }
+            } else if (boss.hitCooldown === 0 && player.invulnerable === 0) {
+                onPlayerHit();
             }
         }
     }
 
-    function drawFallbackBomb(c, b, now) {
-        const cx = b.x + b.width / 2;
-        const bodyRadius = b.width * 0.52;
-        const bodyCy = b.y + b.height * 0.65;
+    const hasPlatforms = Array.isArray(platforms) && platforms.length > 0;
+    for (let i = boss.projectiles.length - 1; i >= 0; i--) {
+        const proj = boss.projectiles[i];
+        proj.x += proj.vx;
+        proj.y += proj.vy;
 
-        c.save();
-        c.translate(cx, bodyCy);
-        c.fillStyle = '#1e293b';
-        c.beginPath();
-        c.arc(0, 0, bodyRadius, 0, Math.PI * 2);
-        c.fill();
-        c.strokeStyle = '#f8fafc';
-        c.lineWidth = 1.4;
-        c.stroke();
+        let removeProj =
+            proj.x + proj.width < 0 ||
+            proj.x > worldLimitX ||
+            proj.y < 0 ||
+            proj.y + proj.height >= boss.groundY;
 
-        c.strokeStyle = '#fbbf24';
-        c.lineWidth = 2;
-        c.beginPath();
-        c.moveTo(0, -bodyRadius);
-        c.lineTo(4, -bodyRadius - 5);
-        c.stroke();
-
-        c.fillStyle = Math.sin(now * 0.04) > 0 ? '#fb7185' : '#fef08a';
-        c.beginPath();
-        c.arc(5, -bodyRadius - 6, 2.8, 0, Math.PI * 2);
-        c.fill();
-        c.restore();
-    }
-
-    function drawBombSpriteOrFallback(c, b, now) {
-        const sp = bossBombRuntime.bombSprite;
-        const hasPng = sp.loaded && sp.img && sp.img.complete && sp.img.naturalWidth > 0;
-
-        if (!hasPng) {
-            drawFallbackBomb(c, b, now);
-            return;
+        if (!removeProj && hasPlatforms) {
+            for (let j = 0; j < platforms.length; j++) {
+                const plat = platforms[j];
+                if (plat.type !== 'ground' && checkCollision(proj, plat)) {
+                    removeProj = true;
+                    break;
+                }
+            }
         }
 
-        const scale = bossBombConfig.bombSpriteScale || 1;
-        const dw = b.width * scale;
-        const dh = b.height * scale;
-        const cx = b.x + b.width / 2;
-        const cy = b.y + b.height / 2;
-        const wobble = bossBombConfig.wobbleAngle
-            ? Math.sin(now * 0.025 + b.x) * bossBombConfig.wobbleAngle
-            : 0;
+        if (!removeProj && checkCollision(player, proj)) {
+            const stompingProj =
+                player.vy > 0 &&
+                (player.y + player.height - player.vy) <= proj.y + 10;
 
-        c.save();
-        c.translate(cx, cy);
-        if (wobble !== 0) c.rotate(wobble);
-        c.drawImage(sp.img, -dw / 2, -dh / 2, dw, dh);
-        c.restore();
+            if (stompingProj) {
+                removeProj = true;
+                player.vy = -7.5;
+                addScore(50);
+            } else if (player.invulnerable === 0) {
+                removeProj = true;
+                onPlayerHit();
+            }
+        }
+
+        if (removeProj) {
+            boss.projectiles.splice(i, 1);
+        }
     }
+}
 
-    function drawBossBombRain(targetCtx) {
-        if (!targetCtx) return;
-        if (typeof gameRunning === 'undefined' || !gameRunning) return;
-
-        const now = performance.now();
-        if (now - bossBombRuntime.lastDrawTime < 2) return;
-        bossBombRuntime.lastDrawTime = now;
-
-        for (const b of bossBombRuntime.bombs) {
-            targetCtx.save();
-
-            const isWarning = now < b.warningUntil;
-            const warnProgress = isWarning
-                ? Math.max(0, Math.min(1, 1 - (b.warningUntil - now) / bossBombConfig.warningMs))
-                : 1;
-
-            // Indicador en el piso donde caerá la bomba
-            const markerHalfW = 14 + warnProgress * 6;
-            targetCtx.strokeStyle = isWarning
-                ? `rgba(251, 113, 133, ${0.45 + warnProgress * 0.45})`
-                : 'rgba(248, 113, 113, 0.72)';
-            targetCtx.lineWidth = 2;
-            targetCtx.setLineDash([5, 4]);
-            targetCtx.beginPath();
-            targetCtx.moveTo(b.x + b.width / 2 - markerHalfW, b.targetFloorY);
-            targetCtx.lineTo(b.x + b.width / 2 + markerHalfW, b.targetFloorY);
-            targetCtx.stroke();
-            targetCtx.setLineDash([]);
-
-            targetCtx.fillStyle = isWarning ? '#fb7185' : '#ef4444';
-            targetCtx.beginPath();
-            targetCtx.moveTo(b.x + b.width / 2, b.targetFloorY - 2);
-            targetCtx.lineTo(b.x + b.width / 2 - 5, b.targetFloorY - 9);
-            targetCtx.lineTo(b.x + b.width / 2 + 5, b.targetFloorY - 9);
-            targetCtx.closePath();
-            targetCtx.fill();
-
-            if (isWarning) {
-                const topY = 16;
-                const cx = b.x + b.width / 2;
-                targetCtx.strokeStyle = 'rgba(251, 113, 133, 0.85)';
-                targetCtx.lineWidth = 1.8;
-                targetCtx.beginPath();
-                targetCtx.arc(cx, topY, 6 + warnProgress * 4, 0, Math.PI * 2);
-                targetCtx.stroke();
-
-                targetCtx.fillStyle = '#f43f5e';
-                targetCtx.beginPath();
-                targetCtx.arc(cx, topY, 4.5, 0, Math.PI * 2);
-                targetCtx.fill();
+// ================= PARTE 3 DE 3 =================
+function drawBoss(ctx) {
+    for (let i = 0; i < boss.projectiles.length; i++) {
+        const proj = boss.projectiles[i];
+        ctx.save();
+        if (bossProjectileLoaded) {
+            if (proj.vx < 0) {
+                ctx.translate(proj.x + proj.width, proj.y);
+                ctx.scale(-1, 1);
+                ctx.drawImage(bossProjectileImg, 0, 0, proj.width, proj.height);
             } else {
-                drawBombSpriteOrFallback(targetCtx, b, now);
+                ctx.drawImage(bossProjectileImg, proj.x, proj.y, proj.width, proj.height);
             }
+        } else {
+            const cx = proj.x + proj.width * 0.5;
+            const cy = proj.y + proj.height * 0.5;
+            ctx.fillStyle = '#f97316';
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, proj.width * 0.5, proj.height * 0.5, 0, 0, Math.PI * 2);
+            ctx.fill();
 
-            targetCtx.restore();
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.arc(cx, cy, Math.min(proj.width, proj.height) * 0.28, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#7c2d12';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
         }
-
-        const expSp = bossBombRuntime.explosionSprite;
-        const hasExpPng = expSp.loaded && expSp.img && expSp.img.complete && expSp.img.naturalWidth > 0;
-
-        for (const ex of bossBombRuntime.explosions) {
-            const left = Math.max(0, (ex.expiresAt - now) / bossBombConfig.explosionDurationMs);
-            const scale = 1.3 - left * 0.35;
-            targetCtx.save();
-
-            if (hasExpPng) {
-                const size = ex.radius * 2 * scale;
-                targetCtx.globalAlpha = Math.max(0, Math.min(1, left));
-                targetCtx.drawImage(expSp.img, ex.x - size / 2, ex.y - 6 - size / 2, size, size);
-            } else {
-                targetCtx.fillStyle = `rgba(251, 146, 60, ${0.65 * left})`;
-                targetCtx.beginPath();
-                targetCtx.arc(ex.x, ex.y - 6, ex.radius * scale, 0, Math.PI * 2);
-                targetCtx.fill();
-
-                targetCtx.fillStyle = `rgba(254, 240, 138, ${0.9 * left})`;
-                targetCtx.beginPath();
-                targetCtx.arc(ex.x, ex.y - 6, ex.radius * 0.55 * scale, 0, Math.PI * 2);
-                targetCtx.fill();
-            }
-
-            targetCtx.restore();
-        }
+        ctx.restore();
     }
 
-    window.setBossBombSprite = function (src, scale = 1.2) {
-        bossBombConfig.bombSpriteSrc = src || '';
-        if (typeof scale === 'number') bossBombConfig.bombSpriteScale = scale;
-        loadBombSprites();
-    };
+    if (!boss.alive) return;
 
-    loadBombSprites();
+    ctx.save();
+    if (boss.hitCooldown > 0 && Math.floor(Date.now() / 65) % 2 === 0) {
+        ctx.globalAlpha = 0.55;
+    }
 
-    (function hookBossBombRain() {
-        function tryHook() {
-            if (typeof initLevel === 'function' && !initLevel._bossBombHooked) {
-                const origInit = initLevel;
-                window.initLevel = function () {
-                    const res = origInit.apply(this, arguments);
-                    resetBossBombRain();
-                    return res;
-                };
-                window.initLevel._bossBombHooked = true;
-            }
+    if (boss.dashState === 'charging' || boss.dashState === 'dashing') {
+        ctx.save();
+        ctx.fillStyle = boss.dashState === 'charging'
+            ? 'rgba(239, 68, 68, 0.32)'
+            : 'rgba(249, 115, 22, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(
+            boss.x + boss.width * 0.5,
+            boss.y + boss.height * 0.55,
+            boss.width * 0.62,
+            boss.height * 0.52,
+            0, 0, Math.PI * 2
+        );
+        ctx.fill();
+        ctx.restore();
+    }
 
-            if (typeof update === 'function' && !update._bossBombHooked) {
-                const origUpdate = update;
-                window.update = function () {
-                    const res = origUpdate.apply(this, arguments);
-                    updateBossBombRain();
-                    return res;
-                };
-                window.update._bossBombHooked = true;
-            }
+    const activeBossImg =
+        typeof customSprites !== 'undefined' && customSprites.boss && customSprites.boss.img
+            ? customSprites.boss.img
+            : (bossImgLoaded ? bossImg : null);
 
-            if (typeof draw === 'function' && !draw._bossBombHooked) {
-                const origDraw = draw;
-                window.draw = function () {
-                    const res = origDraw.apply(this, arguments);
-                    if (typeof ctx !== 'undefined' && ctx && typeof cameraX !== 'undefined') {
-                        ctx.save();
-                        ctx.translate(-cameraX, 0);
-                        drawBossBombRain(ctx);
-                        ctx.restore();
-                    }
-                    return res;
-                };
-                window.draw._bossBombHooked = true;
-            }
+    if (activeBossImg) {
+        ctx.save();
+        if (!boss.facingLeft) {
+            ctx.translate(boss.x + boss.width, boss.y);
+            ctx.scale(-1, 1);
+            ctx.drawImage(activeBossImg, 0, 0, boss.width, boss.height);
+        } else {
+            ctx.drawImage(activeBossImg, boss.x, boss.y, boss.width, boss.height);
+        }
+        ctx.restore();
+    } else {
+        const w = boss.width;
+        const h = boss.height;
+
+        ctx.fillStyle = '#eab308';
+        ctx.fillRect(boss.x + w * 0.12, boss.y + h * 0.82, w * 0.24, h * 0.18);
+        ctx.fillRect(boss.x + w * 0.64, boss.y + h * 0.82, w * 0.24, h * 0.18);
+
+        ctx.fillStyle = boss.enraged ? '#b91c1c' : '#15803d';
+        ctx.beginPath();
+        ctx.ellipse(boss.x + w * 0.5, boss.y + h * 0.55, w * 0.44, h * 0.36, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = boss.enraged ? '#450a0a' : '#052e16';
+        ctx.stroke();
+
+        ctx.fillStyle = '#f8fafc';
+        for (let i = 0; i < 3; i++) {
+            const sx = boss.x + w * (0.26 + i * 0.24);
+            const sy = boss.y + h * 0.24;
+            ctx.beginPath();
+            ctx.moveTo(sx - 5, sy + 7);
+            ctx.lineTo(sx, sy - 5);
+            ctx.lineTo(sx + 5, sy + 7);
+            ctx.closePath();
+            ctx.fill();
         }
 
-        tryHook();
-        const id = setInterval(() => {
-            tryHook();
-            if (
-                typeof initLevel === 'function' && initLevel._bossBombHooked &&
-                typeof update === 'function' && update._bossBombHooked &&
-                typeof draw === 'function' && draw._bossBombHooked
-            ) {
-                clearInterval(id);
-            }
-        }, 100);
-        setTimeout(() => clearInterval(id), 5000);
-    })();
+        const headW = w * 0.36;
+        const headH = h * 0.3;
+        const headX = boss.facingLeft ? boss.x + 2 : boss.x + w - headW - 2;
+        const headY = boss.y + h * 0.14;
+
+        ctx.fillStyle = '#4ade80';
+        ctx.fillRect(headX, headY, headW, headH);
+        ctx.strokeStyle = '#14532d';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(headX, headY, headW, headH);
+
+        ctx.fillStyle = '#fbd000';
+        ctx.fillRect(headX + 3, headY - 9, headW - 6, 9);
+
+        const eyeX = boss.facingLeft ? headX + 4 : headX + headW - 12;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(eyeX, headY + 5, 8, 7);
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(boss.facingLeft ? headX + 1 : headX + 3, headY + 7, 4, 4);
+    }
+
+    if (boss.isTelegraphingShot) {
+        const chargeX = boss.facingLeft ? boss.x - 6 : boss.x + boss.width + 6;
+        const chargeY = boss.y + boss.height * 0.45;
+        const pulse = 5 + Math.sin(Date.now() * 0.04) * 3;
+
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(chargeX, chargeY, pulse + 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(chargeX, chargeY, pulse * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    if (boss.dashState === 'charging') {
+        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = '#991b1b';
+        ctx.lineWidth = 3;
+        ctx.font = 'bold 20px sans-serif';
+        ctx.textAlign = 'center';
+        const warnX = boss.x + boss.width * 0.5;
+        const warnY = boss.y - 30;
+        ctx.strokeText('!', warnX, warnY);
+        ctx.fillText('!', warnX, warnY);
+    }
+
+    const barWidth = Math.max(88, boss.width + 12);
+    const barHeight = 10;
+    const barX = boss.x + boss.width * 0.5 - barWidth * 0.5;
+    const barY = boss.y - 22;
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.fillRect(barX, barY, barWidth, barHeight);
+
+    const innerW = barWidth - 2;
+    const hpRatio = Math.max(0, boss.hp / boss.maxHp);
+    ctx.fillStyle = boss.enraged ? '#f97316' : '#ef4444';
+    ctx.fillRect(barX + 1, barY + 1, innerW * hpRatio, barHeight - 2);
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+    for (let s = 1; s < boss.maxHp; s++) {
+        const divX = barX + 1 + (innerW / boss.maxHp) * s;
+        ctx.fillRect(divX, barY + 1, 1, barHeight - 2);
+    }
+
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(barX, barY, barWidth, barHeight);
+
+    ctx.restore();
 }
