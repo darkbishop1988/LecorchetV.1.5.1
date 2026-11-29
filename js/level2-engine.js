@@ -1,5 +1,5 @@
 // ==========================================
-// MOTOR NIVEL 2 (ROAD FIGHTER AÉREO) — PARTE 1/6 (js/level2-engine.js)
+// MOTOR NIVEL 2 (ROAD FIGHTER AÉREO) — PARTE 1/10 (js/level2-engine.js)
 // ==========================================
 if (!window._level2EngineSingleton) {
     window._level2EngineSingleton = true;
@@ -53,7 +53,9 @@ if (!window._level2EngineSingleton) {
         state.input.right = false;
         state.input.boost = false;
     }
-
+// ==========================================
+// MOTOR NIVEL 2 (ROAD FIGHTER AÉREO) — PARTE 2/10 (js/level2-engine.js)
+// ==========================================
     function loadExternalImage(src) {
         const entry = { img: null, ready: false, pattern: null };
         if (!src || typeof src !== 'string' || !src.trim()) return entry;
@@ -110,9 +112,8 @@ if (!window._level2EngineSingleton) {
         }
         return { drawW, drawH };
     }
-
-  // ==========================================
-// MOTOR NIVEL 2 (ROAD FIGHTER AÉREO) — PARTE 2/6 (js/level2-engine.js)
+// ==========================================
+// MOTOR NIVEL 2 (ROAD FIGHTER AÉREO) — PARTE 3/10 (js/level2-engine.js)
 // ==========================================
     function saveOriginalCanvasMetrics(canvas) {
         if (!canvas || canvas.dataset.l2Saved === '1') return;
@@ -183,7 +184,7 @@ if (!window._level2EngineSingleton) {
     }
 
   // ==========================================
-// MOTOR NIVEL 2 (ROAD FIGHTER AÉREO) — PARTE 3/6 (js/level2-engine.js)
+// MOTOR NIVEL 2 (ROAD FIGHTER AÉREO) — PARTE 4/10 (js/level2-engine.js)
 // ==========================================
     function resetCanvasAfterLevel2() {
         const canvas =
@@ -267,6 +268,8 @@ if (!window._level2EngineSingleton) {
         state.consecutiveLosses = 0;
         resetInputs();
 
+        if (window.Level2Boss) window.Level2Boss.reset(false);
+
         if (state.rafId) {
             cancelAnimationFrame(state.rafId);
             state.rafId = null;
@@ -308,7 +311,7 @@ if (!window._level2EngineSingleton) {
     }
 
   // ==========================================
-// MOTOR NIVEL 2 (ROAD FIGHTER AÉREO) — PARTE 4/6 (js/level2-engine.js)
+// MOTOR NIVEL 2 (ROAD FIGHTER AÉREO) — PARTE 5/10 (js/level2-engine.js)
 // ==========================================
     function spawnEnemy(layout) {
         const { roadLeft, laneWidth, lanes } = layout;
@@ -417,6 +420,9 @@ if (!window._level2EngineSingleton) {
         }
     }
 
+  // ==========================================
+// MOTOR NIVEL 2 (ROAD FIGHTER AÉREO) — PARTE 6/10 (js/level2-engine.js)
+// ==========================================
     function updateEnemiesLateral(dt, layout, height) {
         const { roadLeft, roadWidth, laneWidth, lanes } = layout;
         const minX = roadLeft + 6;
@@ -491,7 +497,7 @@ if (!window._level2EngineSingleton) {
     }
 
   // ==========================================
-// MOTOR NIVEL 2 (ROAD FIGHTER AÉREO) — PARTE 5/6 (js/level2-engine.js)
+// MOTOR NIVEL 2 (ROAD FIGHTER AÉREO) — PARTE 7/10 (js/level2-engine.js)
 // ==========================================
     function drawVehicle(ctx, x, y, w, h, mainColor, accentColor, mediaEntry, tilt) {
         ctx.save();
@@ -617,11 +623,16 @@ if (!window._level2EngineSingleton) {
         }
     }
 
+  // ==========================================
+// MOTOR NIVEL 2 (ROAD FIGHTER AÉREO) — PARTE 8/10 (js/level2-engine.js)
+// ==========================================
     function drawSideHud(ctx, layout, height) {
         const { sidebarX, sidebarWidth } = layout;
         const compact = sidebarWidth < 130;
         const maxEnergy = (CFG.road && CFG.road.maxEnergy) || 100;
-        const targetDist = (CFG.road && CFG.road.targetDistance) || 4500;
+        const bossCfg = window.LEVEL2_BOSS_CONFIG || {};
+        const bossEnabled = bossCfg.enabled !== false && Boolean(window.Level2Boss);
+        const targetDist = (bossEnabled && bossCfg.spawnDistance) || (CFG.road && CFG.road.targetDistance) || 4500;
         const maxLosses = CFG.maxConsecutiveLosses || 3;
 
         const energyPct = Math.max(0, Math.min(1, state.energy / maxEnergy));
@@ -639,7 +650,6 @@ if (!window._level2EngineSingleton) {
         const boxW = sidebarWidth - pad * 2;
         let y = compact ? 12 : 16;
 
-        // Caja SCORE + META
         const scoreBoxH = compact ? 64 : 74;
         ctx.fillStyle = '#0f172a';
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
@@ -670,7 +680,6 @@ if (!window._level2EngineSingleton) {
 
         y += scoreBoxH + (compact ? 10 : 14);
 
-        // Caja ENERGÍA
         const energyBoxH = compact ? 52 : 62;
         ctx.fillStyle = '#0f172a';
         ctx.strokeStyle = energyPct < 0.25 ? 'rgba(248, 113, 113, 0.75)' : 'rgba(250, 204, 21, 0.45)';
@@ -690,7 +699,6 @@ if (!window._level2EngineSingleton) {
 
         y += energyBoxH + (compact ? 10 : 14);
 
-        // Caja DERROTAS
         const lossBoxH = compact ? 48 : 56;
         ctx.fillStyle = '#0f172a';
         ctx.strokeStyle = 'rgba(248, 113, 113, 0.45)';
@@ -711,8 +719,30 @@ if (!window._level2EngineSingleton) {
     }
 
   // ==========================================
-// MOTOR NIVEL 2 (ROAD FIGHTER AÉREO) — PARTE 6/6 (js/level2-engine.js)
+// MOTOR NIVEL 2 (ROAD FIGHTER AÉREO) — PARTE 9/10 (js/level2-engine.js)
 // ==========================================
+    function handleVictoryContinue() {
+        removeLevel2Overlay();
+        if (window.Level2Boss) window.Level2Boss.reset(false);
+
+        const finalScore = Math.floor(state.score);
+        if (typeof CFG.onContinue === 'function') {
+            CFG.onContinue(finalScore);
+            return;
+        }
+        if (typeof window.onLevel2Complete === 'function') {
+            window.onLevel2Complete(finalScore);
+            return;
+        }
+        if (typeof window.startLevel3 === 'function') {
+            window.isLevel2Active = false;
+            window.currentGameLevel = 3;
+            window.startLevel3(finalScore);
+            return;
+        }
+        returnToMainMenu();
+    }
+
     function showResultModal(won, hitLossLimit) {
         removeLevel2Overlay();
         const maxLosses = CFG.maxConsecutiveLosses || 3;
@@ -741,7 +771,7 @@ if (!window._level2EngineSingleton) {
             title.textContent = '¡NIVEL 2 COMPLETADO!';
             title.style.color = '#38bdf8';
         } else if (hitLossLimit) {
-            title.textContent = 'GAME OVER';
+            title.textContent = `GAME OVER (${maxLosses}/${maxLosses})`;
             title.style.color = '#f87171';
         } else {
             title.textContent = `SIN ENERGÍA (${state.consecutiveLosses}/${maxLosses})`;
@@ -753,53 +783,73 @@ if (!window._level2EngineSingleton) {
         if (won) {
             desc.textContent = `Score final: ${Math.floor(state.score)} pts.`;
         } else if (hitLossLimit) {
-            desc.textContent = `Perdiste ${maxLosses} veces seguidas. Volviendo al menú de inicio...`;
+            desc.textContent = `Perdiste las ${maxLosses} vidas. Podés empezar el Nivel 2 desde el principio o volver al menú principal.`;
         } else {
-            desc.textContent = `Te quedan ${maxLosses - state.consecutiveLosses} intento(s) antes de volver al menú.`;
+            desc.textContent = `Te quedan ${maxLosses - state.consecutiveLosses} intento(s).`;
         }
-        desc.style.cssText = 'max-width:360px;font-size:15px;color:#e2e8f0;';
+        desc.style.cssText = 'max-width:380px;font-size:15px;color:#e2e8f0;';
 
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = won
-            ? 'JUGAR DE NUEVO ↻'
-            : (hitLossLimit ? 'IR AL MENÚ DE INICIO ☰' : 'REINTENTAR NIVEL 2 ↻');
-        btn.style.cssText = [
-            'padding:11px 22px',
+        const btnGroup = document.createElement('div');
+        btnGroup.style.cssText = 'display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:6px;';
+
+        const baseBtnStyle = [
+            'padding:12px 20px',
             'border-radius:10px',
-            'border:1px solid rgba(56,189,248,0.6)',
-            `background:${hitLossLimit ? '#dc2626' : '#0284c7'}`,
             'color:#fff',
             'font-size:13px',
             'font-weight:800',
-            'cursor:pointer'
+            'cursor:pointer',
+            'letter-spacing:0.04em'
         ].join(';');
 
-        let timer = null;
-        btn.addEventListener('click', () => {
-            if (timer) clearTimeout(timer);
-            removeLevel2Overlay();
-            if (hitLossLimit) {
-                returnToMainMenu();
-            } else {
+        const primaryBtn = document.createElement('button');
+        primaryBtn.type = 'button';
+
+        if (won) {
+            primaryBtn.textContent = 'CONTINUAR ➔';
+            primaryBtn.style.cssText = `${baseBtnStyle};border:1px solid rgba(56,189,248,0.7);background:#0284c7;`;
+            primaryBtn.addEventListener('click', handleVictoryContinue);
+        } else if (hitLossLimit) {
+            primaryBtn.textContent = 'REINTENTAR NIVEL 2 ↻';
+            primaryBtn.style.cssText = `${baseBtnStyle};border:1px solid rgba(56,189,248,0.7);background:#0284c7;`;
+            primaryBtn.addEventListener('click', () => {
+                removeLevel2Overlay();
+                state.consecutiveLosses = 0;
                 startLevel2();
-            }
-        });
+            });
+        } else {
+            primaryBtn.textContent = 'REINTENTAR ↻';
+            primaryBtn.style.cssText = `${baseBtnStyle};border:1px solid rgba(56,189,248,0.7);background:#0284c7;`;
+            primaryBtn.addEventListener('click', () => {
+                removeLevel2Overlay();
+                startLevel2();
+            });
+        }
+        btnGroup.appendChild(primaryBtn);
+
+        if (won || hitLossLimit) {
+            const menuBtn = document.createElement('button');
+            menuBtn.type = 'button';
+            menuBtn.textContent = 'VOLVER AL MENÚ PRINCIPAL ☰';
+            menuBtn.style.cssText = `${baseBtnStyle};border:1px solid rgba(148,163,184,0.5);background:${hitLossLimit ? '#dc2626' : '#1e293b'};`;
+            menuBtn.addEventListener('click', () => {
+                removeLevel2Overlay();
+                returnToMainMenu();
+            });
+            btnGroup.appendChild(menuBtn);
+        }
 
         overlay.appendChild(title);
         overlay.appendChild(desc);
-        overlay.appendChild(btn);
+        overlay.appendChild(btnGroup);
         container.appendChild(overlay);
-
-        if (hitLossLimit) {
-            const delay = (CFG.menu && CFG.menu.autoReturnDelayMs) || 2200;
-            timer = setTimeout(returnToMainMenu, delay);
-        }
     }
 
     function finishRound(won) {
         state.phase = won ? 'won' : 'lost';
         resetInputs();
+
+        if (window.Level2Boss) window.Level2Boss.reset(false);
 
         if (state.rafId) {
             cancelAnimationFrame(state.rafId);
@@ -831,6 +881,9 @@ if (!window._level2EngineSingleton) {
         showResultModal(won, hitLossLimit);
     }
 
+  // ==========================================
+// MOTOR NIVEL 2 (ROAD FIGHTER AÉREO) — PARTE 10/10 (js/level2-engine.js)
+// ==========================================
     function tick(now) {
         if (state.phase !== 'playing') return;
         const dt = Math.min(0.05, Math.max(0.004, (now - state.lastTime) / 1000 || 0.016));
@@ -841,6 +894,10 @@ if (!window._level2EngineSingleton) {
         const { ctx, width, height } = setupCanvas(canvas);
         const layout = getTrackLayout(width, height);
         const roadCfg = CFG.road || {};
+
+        const bossModule = window.Level2Boss;
+        const bossCfg = window.LEVEL2_BOSS_CONFIG || {};
+        const bossActive = bossModule && bossModule.isActive();
 
         const targetSpeed = state.input.boost ? (roadCfg.boostSpeed || 640) : (roadCfg.baseSpeed || 420);
         state.speed += (targetSpeed - state.speed) * Math.min(1, dt * 6);
@@ -868,7 +925,8 @@ if (!window._level2EngineSingleton) {
         state.score += movedPx * 0.04;
         state.roadScroll += movedPx;
 
-        const drain = (roadCfg.energyDrainPerSec || 4.0) * (state.input.boost ? 1.35 : 1);
+        const drainMult = bossActive ? 0.35 : (state.input.boost ? 1.35 : 1);
+        const drain = (roadCfg.energyDrainPerSec || 4.0) * drainMult;
         state.energy = Math.max(0, state.energy - drain * dt);
 
         const signEvery = (CFG.assets && CFG.assets.signEveryPx) || 1000;
@@ -877,17 +935,19 @@ if (!window._level2EngineSingleton) {
             state.nextSignDistance += signEvery;
         }
 
-        state.spawnTimer -= dt;
-        if (state.spawnTimer <= 0) {
-            spawnEnemy(layout);
-            const eCfg = CFG.enemies || {};
-            state.spawnTimer = (eCfg.spawnIntervalMin || 0.45) + Math.random() * ((eCfg.spawnIntervalMax || 0.95) - (eCfg.spawnIntervalMin || 0.45));
+        if (!bossActive) {
+            state.spawnTimer -= dt;
+            if (state.spawnTimer <= 0) {
+                spawnEnemy(layout);
+                const eCfg = CFG.enemies || {};
+                state.spawnTimer = (eCfg.spawnIntervalMin || 0.45) + Math.random() * ((eCfg.spawnIntervalMax || 0.95) - (eCfg.spawnIntervalMin || 0.45));
+            }
         }
 
         state.pickupTimer -= dt;
         if (state.pickupTimer <= 0) {
             spawnPickup(layout);
-            state.pickupTimer = 3.8;
+            state.pickupTimer = bossActive ? 4.5 : 3.8;
         }
 
         updateEnemiesLateral(dt, layout, height);
@@ -953,11 +1013,27 @@ if (!window._level2EngineSingleton) {
 
         drawSideHud(ctx, layout, height);
 
-        const targetDist = roadCfg.targetDistance || 4500;
-        if (state.distance >= targetDist) {
-            finishRound(true);
-            return;
+        const bossSpawnDist = bossCfg.spawnDistance || roadCfg.targetDistance || 4500;
+        const bossEnabled = bossCfg.enabled !== false && Boolean(bossModule);
+
+        if (bossActive) {
+            const bossRes = bossModule.update(dt, layout, height, state, { addSparks });
+            bossModule.draw(ctx, layout);
+            if (bossRes.defeated) {
+                state.score += bossCfg.scoreReward || 1500;
+                finishRound(true);
+                return;
+            }
+        } else if (state.distance >= bossSpawnDist) {
+            if (bossEnabled) {
+                state.enemies = [];
+                bossModule.spawn(layout);
+            } else {
+                finishRound(true);
+                return;
+            }
         }
+
         if (state.energy <= 0) {
             finishRound(false);
             return;
@@ -1020,6 +1096,8 @@ if (!window._level2EngineSingleton) {
         setLevel1HudHidden(true);
         resetInputs();
 
+        if (window.Level2Boss) window.Level2Boss.reset(false);
+
         const hudEl = document.getElementById('hud');
         const touchEl = document.getElementById('touch-controls');
         const endScreenEl = document.getElementById('end-screen');
@@ -1060,6 +1138,263 @@ if (!window._level2EngineSingleton) {
 
     window.startLevel2 = startLevel2;
     window.startRoadFighterLevel2 = startLevel2;
-    window.returnToMainMenuFromLevel2 = returnToMainMenu;
-    window.restoreMainMenuNormalScale = restoreMainMenuNormalScale;
+
+  // ==========================================
+// MOTOR NIVEL 2 (ROAD FIGHTER AÉREO) — PARTE 10/10 (js/level2-engine.js)
+// ==========================================
+    function tick(now) {
+        if (state.phase !== 'playing') return;
+        const dt = Math.min(0.05, Math.max(0.004, (now - state.lastTime) / 1000 || 0.016));
+        state.lastTime = now;
+
+        const canvas = state.canvas;
+        if (!canvas) return;
+        const { ctx, width, height } = setupCanvas(canvas);
+        const layout = getTrackLayout(width, height);
+        const roadCfg = CFG.road || {};
+
+        const bossModule = window.Level2Boss;
+        const bossCfg = window.LEVEL2_BOSS_CONFIG || {};
+        const bossActive = bossModule && bossModule.isActive();
+
+        const targetSpeed = state.input.boost ? (roadCfg.boostSpeed || 640) : (roadCfg.baseSpeed || 420);
+        state.speed += (targetSpeed - state.speed) * Math.min(1, dt * 6);
+
+        let dir = 0;
+        if (state.input.left) dir -= 1;
+        if (state.input.right) dir += 1;
+
+        const p = state.player;
+        p.width = Math.min(40, layout.laneWidth * 0.62);
+        p.height = Math.round(p.width * 1.55);
+        p.y = height - p.height - 20;
+        p.x += dir * (roadCfg.lateralSpeed || 360) * dt;
+        p.tilt += ((dir * 0.14) - p.tilt) * Math.min(1, dt * 12);
+
+        const minX = layout.roadLeft + 6;
+        const maxX = layout.roadLeft + layout.roadWidth - p.width - 6;
+        if (p.x < minX) p.x = minX;
+        if (p.x > maxX) p.x = maxX;
+
+        if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+
+        const movedPx = state.speed * dt;
+        state.distance += movedPx * 0.25;
+        state.score += movedPx * 0.04;
+        state.roadScroll += movedPx;
+
+        const drainMult = bossActive ? 0.35 : (state.input.boost ? 1.35 : 1);
+        const drain = (roadCfg.energyDrainPerSec || 4.0) * drainMult;
+        state.energy = Math.max(0, state.energy - drain * dt);
+
+        const signEvery = (CFG.assets && CFG.assets.signEveryPx) || 1000;
+        if (state.roadScroll >= state.nextSignDistance) {
+            spawnRoadSign(layout);
+            state.nextSignDistance += signEvery;
+        }
+
+        if (!bossActive) {
+            state.spawnTimer -= dt;
+            if (state.spawnTimer <= 0) {
+                spawnEnemy(layout);
+                const eCfg = CFG.enemies || {};
+                state.spawnTimer = (eCfg.spawnIntervalMin || 0.45) + Math.random() * ((eCfg.spawnIntervalMax || 0.95) - (eCfg.spawnIntervalMin || 0.45));
+            }
+        }
+
+        state.pickupTimer -= dt;
+        if (state.pickupTimer <= 0) {
+            spawnPickup(layout);
+            state.pickupTimer = bossActive ? 4.5 : 3.8;
+        }
+
+        updateEnemiesLateral(dt, layout, height);
+
+        for (let i = state.pickups.length - 1; i >= 0; i--) {
+            const pk = state.pickups[i];
+            pk.y += state.speed * 0.85 * dt;
+            pk.pulse += dt * 6;
+            const grabbed =
+                p.x < pk.x + pk.radius &&
+                p.x + p.width > pk.x - pk.radius &&
+                p.y < pk.y + pk.radius &&
+                p.y + p.height > pk.y - pk.radius;
+            if (grabbed) {
+                state.energy = Math.min(roadCfg.maxEnergy || 100, state.energy + (roadCfg.pickupEnergyBonus || 26));
+                state.score += 100;
+                addSparks(pk.x, pk.y, '#38bdf8');
+                state.pickups.splice(i, 1);
+                continue;
+            }
+            if (pk.y > height + 50) state.pickups.splice(i, 1);
+        }
+
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+            const pt = state.particles[i];
+            pt.x += pt.vx * dt;
+            pt.y += pt.vy * dt;
+            pt.life -= dt;
+            if (pt.life <= 0) state.particles.splice(i, 1);
+        }
+
+        drawTrackAndSigns(ctx, layout, height, dt);
+
+        state.pickups.forEach((pk) => {
+            const r = pk.radius + Math.sin(pk.pulse) * 2;
+            ctx.save();
+            ctx.fillStyle = '#0ea5e9';
+            ctx.beginPath();
+            ctx.arc(pk.x, pk.y, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = 'bold 11px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('⚡', pk.x, pk.y + 1);
+            ctx.restore();
+        });
+
+        state.enemies.forEach((en) => {
+            drawVehicle(ctx, en.x, en.y, en.width, en.height, en.mainColor, en.accentColor, state.media.enemies[en.type], 0);
+        });
+
+        if (p.invulnTimer <= 0 || Math.floor(p.invulnTimer * 16) % 2 === 0) {
+            drawVehicle(ctx, p.x, p.y, p.width, p.height, '#0284c7', '#7dd3fc', state.media.player, p.tilt);
+        }
+
+        state.particles.forEach((pt) => {
+            ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+            ctx.fillStyle = pt.color;
+            ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
+        });
+        ctx.globalAlpha = 1;
+
+        drawSideHud(ctx, layout, height);
+
+        const bossSpawnDist = bossCfg.spawnDistance || roadCfg.targetDistance || 4500;
+        const bossEnabled = bossCfg.enabled !== false && Boolean(bossModule);
+
+        if (bossActive) {
+            const bossRes = bossModule.update(dt, layout, height, state, { addSparks });
+            bossModule.draw(ctx, layout);
+            if (bossRes.defeated) {
+                state.score += bossCfg.scoreReward || 1500;
+                finishRound(true);
+                return;
+            }
+        } else if (state.distance >= bossSpawnDist) {
+            if (bossEnabled) {
+                state.enemies = [];
+                bossModule.spawn(layout);
+            } else {
+                finishRound(true);
+                return;
+            }
+        }
+
+        if (state.energy <= 0) {
+            finishRound(false);
+            return;
+        }
+
+        state.rafId = requestAnimationFrame(tick);
+    }
+
+    function bindControls(canvas) {
+        if (window._level2EngineControlsBound) return;
+        window._level2EngineControlsBound = true;
+
+        window.addEventListener('keydown', (e) => {
+            if (state.phase !== 'playing') return;
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') state.input.left = true;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') state.input.right = true;
+            if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') state.input.boost = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (state.phase !== 'playing') return;
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') state.input.left = false;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') state.input.right = false;
+            if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') state.input.boost = false;
+        });
+
+        window.addEventListener('blur', resetInputs);
+
+        if (canvas) {
+            canvas.addEventListener('pointerdown', (e) => {
+                if (state.phase !== 'playing') return;
+                const rect = canvas.getBoundingClientRect();
+                const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+                if (relX < 0.45) {
+                    state.input.left = true;
+                    state.input.right = false;
+                } else if (relX < 0.82) {
+                    state.input.right = true;
+                    state.input.left = false;
+                } else {
+                    state.input.boost = true;
+                }
+            }, { passive: true });
+
+            canvas.addEventListener('pointerup', resetInputs, { passive: true });
+            canvas.addEventListener('pointercancel', resetInputs, { passive: true });
+        }
+    }
+
+    function startLevel2() {
+        if (CFG.enabled === false) return;
+        const canvas = document.getElementById('gameCanvas') || document.getElementById('game-canvas') || document.querySelector('canvas');
+        if (!canvas) return;
+
+        window.gameRunning = false;
+        window.isLevel2Active = true;
+        window.currentGameLevel = 2;
+
+        removeLevel2Overlay();
+        setLevel1HudHidden(true);
+        resetInputs();
+
+        if (window.Level2Boss) window.Level2Boss.reset(false);
+
+        const hudEl = document.getElementById('hud');
+        const touchEl = document.getElementById('touch-controls');
+        const endScreenEl = document.getElementById('end-screen');
+        if (hudEl) hudEl.classList.add('hidden');
+        if (touchEl) touchEl.classList.add('hidden');
+        if (endScreenEl) endScreenEl.classList.add('hidden');
+
+        state.canvas = canvas;
+        const { width, height } = setupCanvas(canvas);
+        const layout = getTrackLayout(width, height);
+
+        state.phase = 'playing';
+        state.lastSpawnLane = -1;
+        state.distance = 0;
+        state.score = 0;
+        state.energy = (CFG.road && CFG.road.maxEnergy) || 100;
+        state.speed = (CFG.road && CFG.road.baseSpeed) || 420;
+        state.roadScroll = 0;
+        state.nextSignDistance = (CFG.assets && CFG.assets.signEveryPx) || 1000;
+        state.signCounter = 0;
+        state.spawnTimer = 0.5;
+        state.pickupTimer = 2.4;
+        state.enemies = [];
+        state.pickups = [];
+        state.roadSigns = [];
+        state.particles = [];
+        state.player.x = layout.roadLeft + layout.roadWidth * 0.5 - 20;
+        state.player.tilt = 0;
+        state.player.invulnTimer = 0;
+
+        bindControls(canvas);
+        if (state.rafId) cancelAnimationFrame(state.rafId);
+        state.lastTime = performance.now();
+        state.rafId = requestAnimationFrame(tick);
+    }
+
+    preloadMedia();
+
+    window.startLevel2 = startLevel2;
+    window.startRoadFighterLevel2 = startLevel2;
 }
+  

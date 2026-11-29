@@ -7,9 +7,7 @@ if (!window._worldThemeSingleton) {
     const WORLD_THEME_CONFIG = {
         enabled: true,
         preset: 'industrial',
-        // Recorta automáticamente los espacios transparentes vacíos alrededor de tus PNG
         autoTrimTransparency: true,
-        // Expande unos píxeles el dibujo para tapar por completo los bordes negros de abajo
         coverBleedPx: 2,
 
         textures: {
@@ -25,7 +23,6 @@ if (!window._worldThemeSingleton) {
         pipe:   { source: null, w: 0, h: 0, loaded: false }
     };
 
-    // Elimina los bordes transparentes del PNG para que ocupe el 100% del bloque
     function trimTransparentBorders(img) {
         try {
             const w = img.naturalWidth;
@@ -64,7 +61,6 @@ if (!window._worldThemeSingleton) {
 
             return { source: cropped, w: cropW, h: cropH };
         } catch (_) {
-            // Fallback si se abre en local (file://) sin servidor web
             return { source: img, w: img.naturalWidth, h: img.naturalHeight };
         }
     }
@@ -156,12 +152,11 @@ if (!window._worldThemeSingleton) {
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(x, y + 18, w, 3);
     }
-
-  // ==========================================
+// ==========================================
 // ESTILO VISUAL DEL MUNDO GENERADO — PARTE 2/3 (js/world-theme.js)
 // ==========================================
     // ------------------------------------------
-    // 2. VIGAS Y ESCALONES (PNG o Vigas de acero)
+    // 2. VIGAS Y ESCALONES (Acero remachado con volumen 3D)
     // ------------------------------------------
     function drawStyledBeam(ctx, p) {
         const x = Math.round(p.x);
@@ -170,7 +165,6 @@ if (!window._worldThemeSingleton) {
         const h = Math.round(p.height);
 
         if (themeTextures.brick.loaded && themeTextures.brick.source) {
-            // Si es escalón alto (h > 30), apila el bloque vertical y horizontalmente sin deformarlo
             if (h > 30) {
                 const tileSize = 32;
                 const b = WORLD_THEME_CONFIG.coverBleedPx || 0;
@@ -193,58 +187,146 @@ if (!window._worldThemeSingleton) {
             return;
         }
 
+        ctx.save();
+
+        // Bloque / Escalón industrial reforzado (h > 30)
         if (h > 30) {
-            ctx.fillStyle = '#475569';
+            const blockGrad = ctx.createLinearGradient(x, y, x, y + h);
+            blockGrad.addColorStop(0, '#64748b');
+            blockGrad.addColorStop(0.5, '#475569');
+            blockGrad.addColorStop(1, '#334155');
+
+            ctx.fillStyle = blockGrad;
             ctx.fillRect(x, y, w, h);
-            ctx.fillStyle = '#64748b';
-            ctx.fillRect(x + 2, y + 2, w - 4, 6);
+
+            // Bisel superior iluminado y sombra inferior
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(x + 1, y + 1, w - 2, 3);
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(x + 1, y + h - 4, w - 2, 3);
+
+            // Marco interno hundido
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(x + 5, y + 6, w - 10, h - 12);
+
+            // Franja de precaución amarilla/negra en el borde superior
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(x + 6, y + 7, w - 12, 6);
+            ctx.clip();
+            ctx.fillStyle = '#eab308';
+            ctx.fillRect(x + 6, y + 7, w - 12, 6);
+            ctx.fillStyle = '#18181b';
+            for (let sx = x - 6; sx < x + w + 6; sx += 12) {
+                ctx.beginPath();
+                ctx.moveTo(sx, y + 13);
+                ctx.lineTo(sx + 5, y + 7);
+                ctx.lineTo(sx + 10, y + 7);
+                ctx.lineTo(sx + 5, y + 13);
+                ctx.closePath();
+                ctx.fill();
+            }
+            ctx.restore();
+
+            // Remaches en las 4 esquinas con brillo
+            const bolts = [
+                [x + 4, y + 4],
+                [x + w - 4, y + 4],
+                [x + 4, y + h - 4],
+                [x + w - 4, y + h - 4]
+            ];
+            for (const [bx, by] of bolts) {
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(bx, by, 2.2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillRect(bx - 1, by - 1, 1.2, 1.2);
+            }
+
             ctx.strokeStyle = '#0f172a';
             ctx.lineWidth = 2;
             ctx.strokeRect(x, y, w, h);
-
-            ctx.fillStyle = '#cbd5e1';
-            ctx.fillRect(x + 5, y + 5, 3, 3);
-            ctx.fillRect(x + w - 8, y + 5, 3, 3);
+            ctx.restore();
             return;
         }
 
-        const flangeH = Math.max(4, Math.round(h * 0.24));
-        ctx.fillStyle = '#7c2d12';
+        // Viga doble T (I-Beam) metálica oxidada
+        const flangeH = Math.max(5, Math.round(h * 0.26));
+
+        // Alma central hundida (sombra profunda)
+        const webGrad = ctx.createLinearGradient(x, y + flangeH, x, y + h - flangeH);
+        webGrad.addColorStop(0, '#3b1508');
+        webGrad.addColorStop(0.5, '#6b2710');
+        webGrad.addColorStop(1, '#2c0f05');
+        ctx.fillStyle = webGrad;
         ctx.fillRect(x + 2, y + flangeH, w - 4, h - flangeH * 2);
 
-        ctx.strokeStyle = '#9a3412';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
+        // Nervaduras triangulares con relieve
         for (let tx = x + 6; tx < x + w - 12; tx += 22) {
+            ctx.strokeStyle = '#290d04';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
             ctx.moveTo(tx, y + h - flangeH);
-            ctx.lineTo(tx + 11, y + flangeH);
+            ctx.lineTo(tx + 11, y + flangeH + 1);
             ctx.lineTo(tx + 22, y + h - flangeH);
-        }
-        ctx.stroke();
+            ctx.stroke();
 
-        ctx.fillStyle = '#b45309';
+            ctx.strokeStyle = '#b45309';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(tx, y + h - flangeH - 1);
+            ctx.lineTo(tx + 11, y + flangeH);
+            ctx.lineTo(tx + 22, y + h - flangeH - 1);
+            ctx.stroke();
+        }
+
+        // Alas superior e inferior con degradado de acero oxidado
+        const flangeGrad = ctx.createLinearGradient(x, y, x, y + flangeH);
+        flangeGrad.addColorStop(0, '#d97706');
+        flangeGrad.addColorStop(0.5, '#9a3412');
+        flangeGrad.addColorStop(1, '#5c1d08');
+
+        ctx.fillStyle = flangeGrad;
         ctx.fillRect(x, y, w, flangeH);
         ctx.fillRect(x, y + h - flangeH, w, flangeH);
 
-        ctx.fillStyle = '#f59e0b';
+        // Filo especular superior y sombra bajo el ala superior
+        ctx.fillStyle = '#fcd34d';
         ctx.fillRect(x + 1, y + 1, w - 2, 1.5);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.fillRect(x + 2, y + flangeH, w - 4, 2);
 
-        ctx.strokeStyle = '#1c1917';
+        // Contorno exterior
+        ctx.strokeStyle = '#18181b';
         ctx.lineWidth = 1.5;
         ctx.strokeRect(x, y, w, h);
 
-        ctx.fillStyle = '#fde68a';
-        for (let rx = x + 8; rx < x + w - 6; rx += 24) {
-            ctx.fillRect(rx, y + 2, 2, 2);
-            ctx.fillRect(rx, y + h - 4, 2, 2);
-        }
-    }
+        // Remaches 3D a lo largo de ambas alas
+        for (let rx = x + 8; rx < x + w - 6; rx += 22) {
+            // Sombra del remache
+            ctx.fillStyle = '#290d04';
+            ctx.beginPath();
+            ctx.arc(rx, y + flangeH * 0.5 + 0.5, 1.8, 0, Math.PI * 2);
+            ctx.arc(rx, y + h - flangeH * 0.5 + 0.5, 1.8, 0, Math.PI * 2);
+            ctx.fill();
 
+            // Cabeza iluminada
+            ctx.fillStyle = '#fde68a';
+            ctx.beginPath();
+            ctx.arc(rx - 0.4, y + flangeH * 0.5 - 0.3, 1.3, 0, Math.PI * 2);
+            ctx.arc(rx - 0.4, y + h - flangeH * 0.5 - 0.3, 1.3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.restore();
+    }
   // ==========================================
 // ESTILO VISUAL DEL MUNDO GENERADO — PARTE 3/3 (js/world-theme.js)
 // ==========================================
     // ------------------------------------------
-    // 3. TUBERÍAS (PNG o Caños industriales)
+    // 3. TUBERÍAS (Caño industrial cilíndrico con brida y desgaste)
     // ------------------------------------------
     function drawStyledPipe(ctx, p) {
         const x = Math.round(p.x);
@@ -261,45 +343,94 @@ if (!window._worldThemeSingleton) {
             return;
         }
 
-        const rimH = 18;
+        ctx.save();
+
+        const rimH = 20;
         const bodyX = x + 4;
         const bodyW = w - 8;
 
+        // Cuerpo cilíndrico del caño
         const bodyGrad = ctx.createLinearGradient(bodyX, y, bodyX + bodyW, y);
-        bodyGrad.addColorStop(0, '#1e293b');
-        bodyGrad.addColorStop(0.28, '#64748b');
-        bodyGrad.addColorStop(0.5, '#94a3b8');
-        bodyGrad.addColorStop(0.85, '#334155');
-        bodyGrad.addColorStop(1, '#0f172a');
+        bodyGrad.addColorStop(0, '#0f172a');
+        bodyGrad.addColorStop(0.18, '#334155');
+        bodyGrad.addColorStop(0.36, '#94a3b8');
+        bodyGrad.addColorStop(0.46, '#e2e8f0');
+        bodyGrad.addColorStop(0.62, '#64748b');
+        bodyGrad.addColorStop(0.88, '#1e293b');
+        bodyGrad.addColorStop(1, '#090d16');
 
         ctx.fillStyle = bodyGrad;
         ctx.fillRect(bodyX, y + rimH, bodyW, h - rimH);
 
+        // Sombra proyectada por la brida superior sobre el tubo
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.fillRect(bodyX, y + rimH, bodyW, 5);
+
+        // Desgaste / óxido sutil en la base del caño
+        const rustGrad = ctx.createLinearGradient(0, y + h - 18, 0, y + h);
+        rustGrad.addColorStop(0, 'rgba(124, 45, 18, 0)');
+        rustGrad.addColorStop(1, 'rgba(124, 45, 18, 0.45)');
+        ctx.fillStyle = rustGrad;
+        ctx.fillRect(bodyX, y + h - 18, bodyW, 18);
+
+        // Aro de refuerzo intermedio si el caño es alto
+        if (h > 65) {
+            const ringY = y + Math.round(h * 0.58);
+            ctx.fillStyle = bodyGrad;
+            ctx.fillRect(bodyX - 2, ringY, bodyW + 4, 7);
+            ctx.strokeStyle = '#090d16';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(bodyX - 2, ringY, bodyW + 4, 7);
+        }
+
+        // Cabezal / Brida superior
         const rimGrad = ctx.createLinearGradient(x, y, x + w, y);
-        rimGrad.addColorStop(0, '#1e293b');
-        rimGrad.addColorStop(0.25, '#94a3b8');
-        rimGrad.addColorStop(0.48, '#cbd5e1');
-        rimGrad.addColorStop(0.85, '#475569');
-        rimGrad.addColorStop(1, '#0f172a');
+        rimGrad.addColorStop(0, '#0f172a');
+        rimGrad.addColorStop(0.16, '#475569');
+        rimGrad.addColorStop(0.34, '#cbd5e1');
+        rimGrad.addColorStop(0.45, '#f8fafc');
+        rimGrad.addColorStop(0.65, '#64748b');
+        rimGrad.addColorStop(0.9, '#1e293b');
+        rimGrad.addColorStop(1, '#090d16');
 
         ctx.fillStyle = rimGrad;
         ctx.fillRect(x, y, w, rimH);
 
-        ctx.fillStyle = '#eab308';
-        ctx.fillRect(x + 2, y + rimH - 5, w - 4, 3);
+        // Boca oscura superior (profundidad)
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(x + 3, y + 1, w - 6, 3);
 
+        // Franja industrial amarilla con borde oscuro
+        ctx.fillStyle = '#ca8a04';
+        ctx.fillRect(x + 1, y + rimH - 6, w - 2, 4);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(x + Math.round(w * 0.28), y + rimH - 6, Math.round(w * 0.22), 4);
+
+        // Contornos limpios
         ctx.strokeStyle = '#090d16';
         ctx.lineWidth = 2;
         ctx.strokeRect(bodyX, y + rimH, bodyW, h - rimH);
         ctx.strokeRect(x, y, w, rimH);
 
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(x + 5, y + 5, 3, 3);
-        ctx.fillRect(x + w - 8, y + 5, 3, 3);
+        // Pernos metálicos con brillo en la brida
+        const boltPositions = [x + 6, x + Math.round(w * 0.5), x + w - 6];
+        for (const bx of boltPositions) {
+            ctx.fillStyle = '#090d16';
+            ctx.beginPath();
+            ctx.arc(bx, y + 8, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#e2e8f0';
+            ctx.beginPath();
+            ctx.arc(bx - 0.6, y + 7.4, 1.4, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.restore();
     }
 
     // ------------------------------------------
-    // RENDERIZADO EN EL BUCLE PRINCIPAL
+    // RENDERIZADO EN EL BUCLE PRINCIPAL (CON ZOOM)
     // ------------------------------------------
     function renderWorldTheme(targetCtx) {
         if (!WORLD_THEME_CONFIG.enabled || !targetCtx) return;
@@ -311,10 +442,16 @@ if (!window._worldThemeSingleton) {
         const camX = typeof window.cameraX === 'number'
             ? window.cameraX
             : (typeof cameraX === 'number' ? cameraX : 0);
-        const viewW = (typeof canvas !== 'undefined' && canvas) ? canvas.width : 1200;
+        const camZoom = typeof window.cameraZoom === 'number' && window.cameraZoom > 0
+            ? window.cameraZoom
+            : 1;
+        const cHeight = (typeof canvas !== 'undefined' && canvas) ? canvas.height : 450;
+        const viewW = ((typeof canvas !== 'undefined' && canvas) ? canvas.width : 800) / camZoom;
 
         targetCtx.save();
-        targetCtx.translate(-camX, 0);
+        targetCtx.translate(0, cHeight);
+        targetCtx.scale(camZoom, camZoom);
+        targetCtx.translate(-camX, -cHeight);
 
         for (let i = 0; i < plats.length; i++) {
             const p = plats[i];
@@ -359,3 +496,4 @@ if (!window._worldThemeSingleton) {
         setTimeout(() => clearInterval(timer), 5000);
     }
 }
+

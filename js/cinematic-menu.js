@@ -210,10 +210,12 @@ if (!window._cinematicMenuSingleton) {
         }
         hideLegacyMenus();
 
-        if (typeof window.startGame === 'function') {
+        if (typeof startGame === 'function') {
+            startGame();
+        } else if (typeof window.startGame === 'function') {
             window.startGame();
         } else {
-            const legacyBtn = document.getElementById('newgame-btn');
+            const legacyBtn = document.getElementById('start-btn') || document.getElementById('newgame-btn');
             if (legacyBtn) legacyBtn.click();
         }
     }
@@ -269,26 +271,24 @@ if (!window._cinematicMenuSingleton) {
 
     window.setCinematicMenuBackground = function (imgUrl, fitMode = '100% 100%') {
         cinematicMenuConfig.bgImageSrc = imgUrl || '';
-        if (fitMode) cinematicMenuConfig.bgFitMode = fitMode;
-        applyCustomBackground(document.getElementById('cinematic-title-screen'));
-    };
-
-    function bootCinematicMenu() {
-        showCinematicMenu();
-        hookMenuFlow();
-        setTimeout(() => {
-            hideLegacyMenus();
-            hookMenuFlow();
-        }, 120);
-        setTimeout(() => {
-            hideLegacyMenus();
-            hookMenuFlow();
-        }, 500);
-    }
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', bootCinematicMenu, { once: true });
-    } else {
-        bootCinematicMenu();
-    }
+if (fitMode) cinematicMenuConfig.bgFitMode = fitMode;
+applyCustomBackground(document.getElementById('cinematic-title-screen'));
+};
+function bootCinematicMenu() {
+showCinematicMenu();
+hookMenuFlow();
+setTimeout(() => {
+hideLegacyMenus();
+hookMenuFlow();
+}, 120);
+setTimeout(() => {
+hideLegacyMenus();
+hookMenuFlow();
+}, 500);
+}
+if (document.readyState === 'loading') {
+document.addEventListener('DOMContentLoaded', bootCinematicMenu, { once: true });
+} else {
+bootCinematicMenu();
+}
 }

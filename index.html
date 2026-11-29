@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+
     <div class="game-wrapper">
         <!-- HUD en partida -->
         <div id="hud" class="hud hidden">
@@ -18,10 +19,9 @@
         <!-- Canvas principal -->
         <canvas id="game-canvas" width="800" height="450"></canvas>
 
-        <!-- Menú Principal con botón newgame❣️! -->
+        <!-- Menú Principal con botón newgame -->
         <div id="main-menu-screen" class="overlay menu-overlay hidden">
             <h1 class="menu-title">Lecorchet</h1>
-            <p class="subtitle">Rota el celular para una mejor experiencia</p>
             <button type="button" id="newgame-btn" class="btn-newgame">Nuevo juego!</button>
         </div>
 
@@ -50,13 +50,13 @@
     <script src="js/menu.js"></script>
     <script src="js/controls.js"></script>
     <script src="js/sprites.js"></script>
-    
     <script src="js/controlled-world.js"></script>
     <script src="js/boss.js"></script>
 
     <!-- Núcleo del juego -->
     <script src="js/game.js"></script>
     <script src="js/enemies.js"></script>
+    <script src="js/world-theme.js"></script>
 
     <!-- Extensiones, audio, táctil y HUD -->
     <script src="js/camera.js"></script>
@@ -64,18 +64,19 @@
     <script src="js/ending.js"></script>
     <script src="js/audio.js"></script>
     <script src="js/touch.js"></script>
-
-    <script src="js/boss-bomb-rain.js"></script>
     <script src="js/powerups.js"></script>
     <script src="js/hud-polish.js"></script>
-
     <script src="js/life-lost-interlude.js"></script>
     <script src="js/boss-invulnerability.js"></script>
     <script src="js/cinematic-menu.js"></script>
-    <script src="js/orientation.js"></script>
+    <script src="js/video-intro.js"></script>
+
+    <!-- Nivel 2 y Jefe Tanque -->
     <script src="js/level2-config.js"></script>
+    <script src="js/bosslvl2.js"></script>
+   <script src="js/level2-combat-extra.js"></script>
     <script src="js/level2-engine.js"></script>
-    <script src="js/level2-portrait.js"></script>
-     <script src="js/world-theme.js"></script>
+  <script src="js/level2-portrait.js"></script>
+
 </body>
 </html>

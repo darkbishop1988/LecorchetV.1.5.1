@@ -1,4 +1,5 @@
-// ================= PARTE 1 DE 6 =================
+// ================= PARTE 1 DE 10 =================
+// ================= PARTE 1 DE 10 =================
 const canvas = document.getElementById('game-canvas');
 const ctx = canvas ? canvas.getContext('2d') : null;
 
@@ -19,22 +20,22 @@ function isLevel2Running() {
 
 function resizeCanvas() {
     if (isLevel2Running()) return;
-    if (!canvas || !canvas.parentElement) return;
-    const rect = canvas.parentElement.getBoundingClientRect();
-    const targetHeight = 450;
-    const aspect = rect.width > 0 && rect.height > 0 ? rect.width / rect.height : 16 / 9;
-    canvas.height = targetHeight;
-    canvas.width = Math.max(480, Math.round(targetHeight * aspect));
+    if (!canvas) return;
+    canvas.width = 800;
+    canvas.height = 450;
 }
 
 window.addEventListener('resize', resizeCanvas);
 
+
+// ================= PARTE 2 DE 10 =================
 const GRAVITY = 0.6;
 
 let levelWidth = 4800;
 let gameRunning = false;
 let animationId = null;
 let cameraX = 0;
+let cameraZoom = 1;
 let score = 0;
 let coinsCount = 0;
 let lives = 3;
@@ -64,11 +65,9 @@ const player = {
     invulnerable: 0
 };
 
-// Conexiones globales
 window.player = player;
 window.GRAVITY = GRAVITY;
-
-// ================= PARTE 2 DE 6 =================
+// ================= PARTE 3 DE 10 =================
 let platforms = [];
 let coins = [];
 let enemies = [];
@@ -76,92 +75,125 @@ let goalFlag = { x: 4650, y: 170, width: 14, height: 230 };
 
 function createLevelEnemies() {
     return [
-        // Tipo 1: Patrullero terrestre
-        {
-            type: 'walker',
-            x: 450,
-            y: 352,
-            minX: 250,
-            maxX: 850
-        },
-        // Tipo 2: Saltarín
+        { type: 'walker', x: 450, y: 352, minX: 250, maxX: 850 },
         {
             type: 'jumper',
             x: 920,
             y: 352,
             minX: 750,
             maxX: 1180,
-            customStats: {
-                jumpImpulse: -11.5,
-                points: 200
-            }
+            customStats: { jumpImpulse: -11.5, points: 200 }
         },
-        // Tipo 3: Volador
         {
             type: 'hover',
             x: 1550,
             y: 230,
             minX: 1350,
             maxX: 1950,
-            customStats: {
-                hoverSpeedX: 1.6,
-                hoverAmplitudeY: 28,
-                points: 250
-            }
+            customStats: { hoverSpeedX: 1.6, hoverAmplitudeY: 28, points: 250 }
         },
-        // Enemigos extra más adelante
         {
             type: 'walker',
             x: 2200,
             y: 352,
             minX: 1900,
             maxX: 2650,
-            customStats: {
-                walkSpeed: 2.1,
-                alertSpeedMultiplier: 1.6,
-                fallbackColor: '#ef4444'
-            }
+            customStats: { walkSpeed: 2.1, alertSpeedMultiplier: 1.6, fallbackColor: '#ef4444' }
         },
-        {
-            type: 'jumper',
-            x: 3100,
-            y: 352,
-            minX: 2880,
-            maxX: 3500
-        },
-        {
-            type: 'hover',
-            x: 3800,
-            y: 210,
-            minX: 3550,
-            maxX: 4200
-        }
+        { type: 'jumper', x: 3100, y: 352, minX: 2880, maxX: 3500 },
+        { type: 'hover', x: 3800, y: 210, minX: 3550, maxX: 4200 }
     ];
 }
 
 function applyFallbackLevel() {
-    levelWidth = 4800;
-    platforms = [
-        { x: 0, y: 400, width: 1200, height: 50, type: 'ground' },
-        { x: 1320, y: 400, width: 1400, height: 50, type: 'ground' },
-        { x: 2840, y: 400, width: 1960, height: 50, type: 'ground' },
-        { x: 320, y: 290, width: 120, height: 24, type: 'brick' },
-        { x: 560, y: 230, width: 140, height: 24, type: 'brick' },
-        { x: 1050, y: 330, width: 50, height: 70, type: 'pipe' }
-    ];
-    coins = [
-        { x: 350, y: 250, collected: false },
-        { x: 390, y: 250, collected: false },
-        { x: 600, y: 190, collected: false },
-        { x: 640, y: 190, collected: false }
-    ];
-    enemies = createLevelEnemies();
-    goalFlag = { x: 4650, y: 170, width: 14, height: 230 };
+    levelWidth = 5200;
+    const groundY = 400;
+    const bossZoneStart = 4550;
+
+    platforms = [];
+    coins = [];
+    enemies = [];
+
+    let cursorX = 0;
+    let tramo = 0;
+
+    while (cursorX < bossZoneStart) {
+        const segW = tramo === 0 ? 500 : Math.min(540 + Math.floor(Math.random() * 180), bossZoneStart - cursorX);
+        const segEnd = cursorX + segW;
+
+        platforms.push({ x: cursorX, y: groundY, width: segW, height: 50, type: 'ground' });
+
+        if (tramo === 0) {
+            platforms.push({ x: 260, y: 300, width: 128, height: 24, type: 'brick' });
+            coins.push({ x: 290, y: 264, collected: false }, { x: 330, y: 264, collected: false });
+        } else if (segW >= 300) {
+            const tipo = Math.floor(Math.random() * 3);
+
+            if (tipo === 0) {
+                // Doble viga aleatoria
+                const bx = cursorX + 60 + Math.floor(Math.random() * 60);
+                const by = groundY - (95 + Math.floor(Math.random() * 20));
+                platforms.push({ x: bx, y: by, width: 128, height: 24, type: 'brick' });
+                coins.push({ x: bx + 24, y: by - 36, collected: false }, { x: bx + 64, y: by - 36, collected: false });
+
+                if (bx + 250 < segEnd) {
+                    platforms.push({ x: bx + 150, y: by - 72, width: 96, height: 24, type: 'brick' });
+                    coins.push({ x: bx + 180, y: by - 108, collected: false });
+                }
+            } else if (tipo === 1) {
+                // Tubería(s) aleatoria(s)
+                const px = cursorX + 80 + Math.floor(Math.random() * 80);
+                const ph = 58 + Math.floor(Math.random() * 26);
+                platforms.push({ x: px, y: groundY - ph, width: 48, height: ph, type: 'pipe' });
+
+                if (px + 180 < segEnd) {
+                    const ph2 = ph + 16;
+                    platforms.push({ x: px + 115, y: groundY - ph2, width: 48, height: ph2, type: 'pipe' });
+                    coins.push({ x: px + 72, y: groundY - ph2 - 34, collected: false });
+                }
+            } else {
+                // Escalón + viga aleatoria
+                const sx = cursorX + 65;
+                platforms.push({ x: sx, y: groundY - 28, width: 32, height: 28, type: 'brick' });
+                platforms.push({ x: sx + 32, y: groundY - 56, width: 32, height: 56, type: 'brick' });
+
+                if (sx + 230 < segEnd) {
+                    platforms.push({ x: sx + 115, y: groundY - 105, width: 112, height: 24, type: 'brick' });
+                    coins.push({ x: sx + 145, y: groundY - 140, collected: false });
+                }
+            }
+
+            // Enemigo aleatorio en el tramo
+            const modos = ['walker', 'jumper', 'hover'];
+            const modo = modos[Math.floor(Math.random() * modos.length)];
+            enemies.push({
+                type: modo,
+                x: Math.round(cursorX + segW * 0.5),
+                y: modo === 'hover' ? 245 : 352,
+                minX: cursorX + 35,
+                maxX: segEnd - 35
+            });
+        }
+
+        cursorX = segEnd;
+        tramo++;
+
+        // Pozo saltable entre tramos
+        if (bossZoneStart - cursorX > 360) {
+            cursorX += 90 + Math.floor(Math.random() * 30);
+        }
+    }
+
+    // Suelo final de la arena del Jefe
+    platforms.push({ x: cursorX, y: groundY, width: levelWidth - cursorX, height: 50, type: 'ground' });
+    goalFlag = { x: levelWidth - 140, y: 170, width: 14, height: 230 };
 }
 
-// ================= PARTE 3 DE 6 =================
+// ================= PARTE 4 DE 10 =================
+// ================= PARTE 4 DE 10 =================
 function initLevel() {
     cameraX = 0;
+    cameraZoom = 1;
     bossWarningTimer = 0;
     player.x = 60;
     player.y = 300;
@@ -176,7 +208,7 @@ function initLevel() {
 
     applyFallbackLevel();
 
-        let usedGeneratedSpawn = false;
+    let usedGeneratedSpawn = false;
     try {
         if (typeof generateRandomWorld === 'function') {
             const generated = generateRandomWorld();
@@ -189,12 +221,11 @@ function initLevel() {
                     : createLevelEnemies();
                 goalFlag = generated.goalFlag || goalFlag;
 
-                if (typeof initBoss === 'function') {
+                if (typeof initBoss === 'function' && generated.bossSpawn && typeof generated.bossSpawn.x === 'number') {
                     initBoss(generated.bossSpawn);
                     usedGeneratedSpawn = true;
                 }
             }
-
         }
     } catch (err) {
         console.error('Error al generar mundo aleatorio, usando respaldo:', err);
@@ -204,15 +235,21 @@ function initLevel() {
     window.platforms = platforms;
     window.levelWidth = levelWidth;
     window.cameraX = cameraX;
+    window.cameraZoom = cameraZoom;
 
-    if (!usedGeneratedSpawn) {
-        try {
-            if (typeof initBoss === 'function') {
-                initBoss();
-            }
-        } catch (err) {
-            console.error('Error al inicializar Boss:', err);
-        }
+    if (!usedGeneratedSpawn && typeof initBoss === 'function') {
+        const safeBossX = Math.max(800, goalFlag.x - 620);
+        const groundUnderBoss = platforms.find(
+            (p) => p.type === 'ground' && safeBossX >= p.x && safeBossX <= p.x + p.width
+        );
+        const bossGroundY = groundUnderBoss ? groundUnderBoss.y : 400;
+
+        initBoss({
+            x: safeBossX,
+            minX: safeBossX - 240,
+            maxX: safeBossX + 180,
+            groundY: bossGroundY
+        });
     }
 }
 
@@ -232,6 +269,7 @@ function addScore(points) {
 }
 window.addScore = addScore;
 
+//============ PARTE 5 DE 10 =================
 function update() {
     if (isLevel2Running() || !gameRunning || !canvas) return;
 
@@ -281,11 +319,10 @@ function update() {
         }
     }
 
-  // ================= PARTE 4 DE 6 =================
     if (player.y > canvas.height) {
         loseLife();
     }
-
+// ================= PARTE 6 DE 10 =================
     for (let coin of coins) {
         if (!coin.collected) {
             const coinRect = { x: coin.x, y: coin.y, width: 18, height: 22 };
@@ -297,7 +334,6 @@ function update() {
         }
     }
 
-    // Actualizar enemigos conectados
     if (typeof window.runUnifiedEnemiesStep === 'function') {
         window.runUnifiedEnemiesStep();
     }
@@ -329,17 +365,35 @@ function update() {
         }
     }
 
-    cameraX = player.x - canvas.width / 3;
+        let targetZoom = 0.88;
+    let focusX = player.x + player.width / 2;
+    let inBossArena = false;
+
+    if (typeof boss !== 'undefined' && boss.alive && player.x >= boss.minX - 260) {
+        inBossArena = true;
+        targetZoom = 0.80;
+        const bossCenterX = boss.x + boss.width / 2;
+        focusX = (focusX + bossCenterX) / 2;
+    }
+
+
+    cameraZoom += (targetZoom - cameraZoom) * 0.06;
+
+    const viewWidth = canvas.width / cameraZoom;
+    cameraX = inBossArena ? (focusX - viewWidth / 2) : (player.x - viewWidth / 3);
+
     if (cameraX < 0) cameraX = 0;
-    if (cameraX > levelWidth - canvas.width) {
-        cameraX = Math.max(0, levelWidth - canvas.width);
+    if (cameraX > levelWidth - viewWidth) {
+        cameraX = Math.max(0, levelWidth - viewWidth);
     }
 
     window.cameraX = cameraX;
+    window.cameraZoom = cameraZoom;
     window.platforms = platforms;
     window.levelWidth = levelWidth;
 }
 
+// ================= PARTE 7 DE 10 =================
 function loseLife() {
     if (isLevel2Running()) return;
     lives--;
@@ -353,10 +407,17 @@ function loseLife() {
         player.vx = 0;
         player.vy = 0;
         cameraX = 0;
+        cameraZoom = 1;
         window.cameraX = 0;
+        window.cameraZoom = 1;
         player.invulnerable = 90;
+
+        if (typeof boss !== 'undefined' && boss) {
+            boss.arenaLocked = false;
+        }
     }
 }
+
 window.loseLife = loseLife;
 
 function updateHUD() {
@@ -365,7 +426,7 @@ function updateHUD() {
     if (coinsDisplay) coinsDisplay.textContent = coinsCount;
     if (livesDisplay) livesDisplay.textContent = lives;
 }
-// ================= PARTE 5 DE 6 =================
+
 function drawCharacter(context, x, y, width, height, facingRight, style) {
     if (!context) return;
     context.save();
@@ -442,9 +503,12 @@ function drawCharacter(context, x, y, width, height, facingRight, style) {
 
     context.restore();
 }
-
+// ================= PARTE 8 DE 10 =================
 function drawBackgroundLayer() {
     if (!ctx || !canvas || isLevel2Running()) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+
     if (typeof menuState !== 'undefined' && menuState.customBgImage) {
         ctx.drawImage(menuState.customBgImage, 0, 0, canvas.width, canvas.height);
         ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
@@ -453,7 +517,10 @@ function drawBackgroundLayer() {
         ctx.fillStyle = '#5c94fc';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
+
+    ctx.restore();
 }
+
 
 function draw() {
     if (isLevel2Running() || !ctx || !canvas) return;
@@ -461,7 +528,9 @@ function draw() {
     drawBackgroundLayer();
 
     ctx.save();
-    ctx.translate(-cameraX, 0);
+    ctx.translate(0, canvas.height);
+    ctx.scale(cameraZoom, cameraZoom);
+    ctx.translate(-cameraX, -canvas.height);
 
     ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
     for (let i = 150; i < levelWidth; i += 450) {
@@ -508,12 +577,11 @@ function draw() {
         }
     }
 
-    // Dibuja los enemigos de enemies.js
+  // ================= PARTE 9 DE 10 =================
     if (typeof window.drawUnifiedEnemies === 'function') {
         window.drawUnifiedEnemies(ctx, true);
     }
 
-    // Dibuja los 3 power-ups y el campo de fuerza dentro de la cámara (sin copias fantasma)
     if (typeof window.drawPowerups === 'function') {
         window.drawPowerups(ctx);
     }
@@ -525,7 +593,7 @@ function draw() {
     } catch (err) {
         console.error('Error en drawBoss:', err);
     }
-// ================= PARTE 6 DE 6 =================
+
     const bossCleared = typeof isBossDefeated === 'function' ? isBossDefeated() : true;
     ctx.fillStyle = '#fff';
     ctx.fillRect(goalFlag.x, goalFlag.y, 6, goalFlag.height);
@@ -569,7 +637,7 @@ function draw() {
         ctx.restore();
     }
 }
-
+// ================= PARTE 10 DE 10 =================
 function gameLoop() {
     if (isLevel2Running()) {
         gameRunning = false;
@@ -587,15 +655,39 @@ function startGame() {
     window.isLevel2Active = false;
     window.currentGameLevel = 1;
 
+    const wrapper = document.querySelector('.game-wrapper');
+    if (wrapper) wrapper.style.transform = '';
+    if (canvas) canvas.style.transform = '';
+    document.body.style.transform = '';
+
+    resizeCanvas();
+
     score = 0;
     coinsCount = 0;
     lives = 3;
     updateHUD();
     initLevel();
 
-    if (endScreen) endScreen.classList.add('hidden');
-    if (hud) hud.classList.remove('hidden');
-    if (touchControls) touchControls.classList.remove('hidden');
+    const mainMenu = document.getElementById('main-menu-screen');
+    if (mainMenu) {
+        mainMenu.classList.add('hidden');
+        mainMenu.style.display = 'none';
+    }
+    if (endScreen) {
+        endScreen.classList.add('hidden');
+        endScreen.style.display = '';
+    }
+
+    if (hud) {
+        hud.classList.remove('hidden');
+        hud.style.display = '';
+        hud.style.opacity = '1';
+        hud.style.visibility = 'visible';
+    }
+    if (touchControls) {
+        touchControls.classList.remove('hidden');
+        touchControls.style.display = '';
+    }
 
     gameRunning = true;
     if (animationId) {
@@ -656,6 +748,8 @@ function returnToMainMenu() {
 }
 
 function initGameModule() {
+    resizeCanvas();
+
     if (typeof setupMenu === 'function') {
         setupMenu({
             onNewGame: startGame
@@ -680,5 +774,3 @@ if (document.readyState === 'loading') {
 } else {
     initGameModule();
 }
-
-  

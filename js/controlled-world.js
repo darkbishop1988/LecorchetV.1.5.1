@@ -1,23 +1,21 @@
-// ================= PARTE 1 DE 4 =================
+// ================= PARTE 1 DE 2 (js/controlled-world.js) =================
 if (!window._controlledWorldSingleton) {
     window._controlledWorldSingleton = true;
 
     const controlledWorldConfig = {
         enabled: true,
-        levelWidth: 6000,
+        levelWidth: 5200,
         groundY: 400,
-        minCeilingY: 215, // Evita que las plataformas suban y tapen el HUD superior
-        safeStartWidth: 480,
-        minGroundSegment: 520,
-        maxGroundSegment: 760,
+        minCeilingY: 215, // Evita que las vigas suban y tapen el HUD superior
+        safeStartWidth: 500,
+        minGroundSegment: 540,
+        maxGroundSegment: 740,
         minGapWidth: 85,
-        maxGapWidth: 135,
-        brickChance: 0.88,
-        pipeChance: 0.78,
-        stairsChance: 0.50,
-        enemiesPerSegmentMax: 4,
-        bossZoneWidth: 580
+        maxGapWidth: 125,
+        bossZoneWidth: 680
     };
+
+    window.controlledWorldConfig = controlledWorldConfig;
 
     function randRange(min, max) {
         return min + Math.random() * (max - min);
@@ -27,13 +25,12 @@ if (!window._controlledWorldSingleton) {
         return Math.floor(randRange(min, max + 1));
     }
 
-    function isAreaFree(x, y, w, h, platforms, padding = 16) {
+    function isAreaFree(x, y, w, h, platforms, padding = 18) {
         for (let i = 0; i < platforms.length; i++) {
             const p = platforms[i];
             if (!p) continue;
 
             if (p.type === 'ground') {
-                // Solo bloquea si se hunde dentro del piso, no si está apoyado encima
                 const inGroundX = x < p.x + p.width && x + w > p.x;
                 const inGroundY = y + h > p.y + 2 && y < p.y + p.height;
                 if (inGroundX && inGroundY) return false;
@@ -49,11 +46,11 @@ if (!window._controlledWorldSingleton) {
 
     function tryAddCoin(coins, x, y, platforms) {
         if (y < controlledWorldConfig.minCeilingY - 35) return;
-        if (isAreaFree(x, y, 18, 22, platforms, 18)) {
+        if (isAreaFree(x, y, 18, 22, platforms, 16)) {
             coins.push({ x: Math.round(x), y: Math.round(y), collected: false });
         }
     }
-// ================= PARTE 2 DE 4 =================
+
     function generateControlledWorld() {
         const cfg = controlledWorldConfig;
         const totalWidth = cfg.levelWidth;
@@ -63,18 +60,19 @@ if (!window._controlledWorldSingleton) {
         const platforms = [];
         const coins = [];
         const enemies = [];
-        const enemyTypes = ['walker', 'jumper', 'hover'];
 
         let cursorX = 0;
         let segmentIndex = 0;
 
         while (cursorX < bossZoneStart) {
             const remainingToBoss = bossZoneStart - cursorX;
+            const progress = cursorX / bossZoneStart;
+
             const desiredSegW = segmentIndex === 0
                 ? cfg.safeStartWidth
                 : randRange(cfg.minGroundSegment, cfg.maxGroundSegment);
 
-            const segWidth = Math.max(320, Math.min(desiredSegW, remainingToBoss));
+            const segWidth = Math.max(340, Math.min(desiredSegW, remainingToBoss));
             const segEndX = cursorX + segWidth;
 
             platforms.push({
@@ -85,46 +83,68 @@ if (!window._controlledWorldSingleton) {
                 type: 'ground'
             });
 
-            if (segmentIndex > 0 && segWidth >= 360) {
-                // 1. Tuberías simples o dobles bien adentro del suelo (nunca colgando en bordes)
-                if (Math.random() < cfg.pipeChance && segWidth >= 420) {
-                    const pipeH = randInt(58, 88);
+            // Zona inicial segura (segmento 0): solo una viga baja de calentamiento
+            if (segmentIndex === 0) {
+                platforms.push({ x: 260, y: 300, width: 128, height: 24, type: 'brick' });
+                tryAddCoin(coins, 282, 264, platforms);
+                tryAddCoin(coins, 316, 264, platforms);
+                tryAddCoin(coins, 350, 264, platforms);
+            } else if (segWidth >= 320) {
+                const patternRoll = Math.random();
+
+                if (patternRoll < 0.42) {
+                    // PATRÓN A: Doble nivel de vigas industriales (I-Beams)
+                    const brickW = randInt(3, 4) * 32;
+                    const brickY = groundY - randInt(96, 114);
+                    const brickX = Math.round(randRange(cursorX + 55, cursorX + Math.max(65, segWidth * 0.45 - brickW)));
+
+                    if (isAreaFree(brickX, brickY, brickW, 24, platforms, 30)) {
+                        platforms.push({ x: brickX, y: brickY, width: brickW, height: 24, type: 'brick' });
+                        for (let c = 0; c < 3; c++) {
+                            tryAddCoin(coins, brickX + 14 + c * 32, brickY - 36, platforms);
+                        }
+
+                        // Segunda viga alta (ruta secundaria con recompensa)
+                        const highW = 96;
+                        const highY = Math.max(cfg.minCeilingY, brickY - 76);
+                        const highX = Math.round(brickX + brickW + 36);
+
+                        if (highX + highW < segEndX - 50 && isAreaFree(highX, highY, highW, 24, platforms, 28)) {
+                            platforms.push({ x: highX, y: highY, width: highW, height: 24, type: 'brick' });
+                            tryAddCoin(coins, highX + 18, highY - 34, platforms);
+                            tryAddCoin(coins, highX + 56, highY - 34, platforms);
+                        }
+                    }
+                } else if (patternRoll < 0.76) {
+                    // PATRÓN B: Tuberías industriales + viga de apoyo
+                    const pipeH = randInt(56, 78);
                     const pipeW = 48;
-                    const minPipeX = cursorX + 55;
-                    const maxPipeX = segEndX - pipeW - 65;
+                    const pipeX = Math.round(randRange(cursorX + 80, segEndX - 180));
 
-                    if (maxPipeX > minPipeX) {
-                        const pipeX = randRange(minPipeX, maxPipeX);
-                        if (isAreaFree(pipeX, groundY - pipeH, pipeW, pipeH, platforms, 24)) {
-                            platforms.push({
-                                x: Math.round(pipeX),
-                                y: groundY - pipeH,
-                                width: pipeW,
-                                height: pipeH,
-                                type: 'pipe'
-                            });
+                    if (isAreaFree(pipeX, groundY - pipeH, pipeW, pipeH, platforms, 28)) {
+                        platforms.push({ x: pipeX, y: groundY - pipeH, width: pipeW, height: pipeH, type: 'pipe' });
 
-                            if (segWidth >= 580 && Math.random() < 0.45 && pipeX + 145 < segEndX - 65) {
-                                const pipe2H = Math.min(102, pipeH + 18);
-                                const pipe2X = Math.round(pipeX + 86);
-                                if (isAreaFree(pipe2X, groundY - pipe2H, pipeW, pipe2H, platforms, 24)) {
-                                    platforms.push({
-                                        x: pipe2X,
-                                        y: groundY - pipe2H,
-                                        width: pipeW,
-                                        height: pipe2H,
-                                        type: 'pipe'
-                                    });
-                                }
+                        // Segunda tubería en tramos avanzados y largos
+                        if (progress > 0.35 && segWidth >= 560 && pipeX + 150 < segEndX - 80) {
+                            const pipe2H = Math.min(94, pipeH + 16);
+                            const pipe2X = pipeX + 105;
+                            platforms.push({ x: pipe2X, y: groundY - pipe2H, width: pipeW, height: pipe2H, type: 'pipe' });
+                            tryAddCoin(coins, pipeX + 68, groundY - pipe2H - 34, platforms);
+                        } else {
+                            // Viga elevada después de la tubería
+                            const beamX = pipeX + 95;
+                            if (beamX + 110 < segEndX - 45) {
+                                platforms.push({ x: beamX, y: groundY - 108, width: 112, height: 24, type: 'brick' });
+                                tryAddCoin(coins, beamX + 22, groundY - 144, platforms);
+                                tryAddCoin(coins, beamX + 62, groundY - 144, platforms);
                             }
                         }
                     }
-                }
+                } else {
+                    // PATRÓN C: Escalón industrial reforzado + viga alta
+                    const steps = progress > 0.5 ? 3 : 2;
+                    const stairX = Math.round(segEndX - (steps * 32) - 70);
 
-                // 2. Escalones de ladrillos verificados sin tocar tuberías
-                if (Math.random() < cfg.stairsChance && segWidth >= 500) {
-                    const stairX = Math.round(segEndX - 155);
-                    const steps = randInt(2, 3);
                     if (isAreaFree(stairX, groundY - steps * 28, steps * 32, steps * 28, platforms, 28)) {
                         for (let s = 0; s < steps; s++) {
                             const h = (s + 1) * 28;
@@ -136,101 +156,60 @@ if (!window._controlledWorldSingleton) {
                                 type: 'brick'
                             });
                         }
-                    }
-                }
 
-                // 3. Plataformas de ladrillos elevadas con margen amplio sobre tuberías y debajo del HUD
-                if (Math.random() < cfg.brickChance) {
-                    const brickW = randInt(3, 4) * 32;
-                    const brickY = Math.max(cfg.minCeilingY + 55, groundY - randInt(96, 118));
-                    const minBrickX = cursorX + 45;
-                    const maxBrickX = segEndX - brickW - 45;
-
-                    if (maxBrickX > minBrickX) {
-                        const brickX = Math.round(randRange(minBrickX, maxBrickX));
-
-                        if (isAreaFree(brickX, brickY, brickW, 24, platforms, 34)) {
-                            platforms.push({
-                                x: brickX,
-                                y: brickY,
-                                width: brickW,
-                                height: 24,
-                                type: 'brick'
-                            });
-
-                            for (let c = 0; c < 3; c++) {
-                                tryAddCoin(coins, brickX + 12 + c * 30, brickY - 36, platforms);
-                            }
-
-                            if (brickW >= 128 && Math.random() < 0.6) {
-                                enemies.push({
-                                    type: 'walker',
-                                    x: brickX + brickW * 0.5 - 24,
-                                    y: brickY - 48,
-                                    minX: brickX + 4,
-                                    maxX: brickX + brickW - 4,
-                                    alive: true
-                                });
-                            }
-
-                            // Segunda plataforma superior (respetando minCeilingY para no tapar VIDAS)
-                            if (segWidth >= 520 && Math.random() < 0.5) {
-                                const highW = 96;
-                                const highY = Math.max(cfg.minCeilingY, brickY - 76);
-                                const highX = Math.round(Math.min(segEndX - highW - 45, brickX + brickW + 26));
-                                if (highX > brickX + 40 && highY <= brickY - 58 && isAreaFree(highX, highY, highW, 24, platforms, 30)) {
-                                    platforms.push({
-                                        x: highX,
-                                        y: highY,
-                                        width: highW,
-                                        height: 24,
-                                        type: 'brick'
-                                    });
-                                    tryAddCoin(coins, highX + 18, highY - 34, platforms);
-                                    tryAddCoin(coins, highX + 54, highY - 34, platforms);
-                                }
-                            }
+                        const earlyBeamX = Math.round(cursorX + 65);
+                        if (earlyBeamX + 120 < stairX - 45) {
+                            platforms.push({ x: earlyBeamX, y: groundY - 98, width: 112, height: 24, type: 'brick' });
+                            tryAddCoin(coins, earlyBeamX + 24, groundY - 134, platforms);
+                            tryAddCoin(coins, earlyBeamX + 64, groundY - 134, platforms);
                         }
                     }
                 }
 
-              // ================= PARTE 3 DE 4 =================
-                // 4. Monedas a ras de suelo (verificadas individualmente contra tuberías y escalones)
-                const groundCoinsStart = cursorX + randRange(50, Math.max(70, segWidth - 150));
+              // ================= PARTE 2 DE 2 (js/controlled-world.js) =================
+                // Monedas a ras de suelo en espacios despejados
+                const groundCoinsStart = cursorX + randRange(50, Math.max(70, segWidth - 160));
                 for (let gc = 0; gc < 3; gc++) {
-                    tryAddCoin(coins, groundCoinsStart + gc * 34, groundY - 42, platforms);
+                    tryAddCoin(coins, groundCoinsStart + gc * 34, groundY - 40, platforms);
                 }
 
-                // 5. Enemigos repartidos en el tramo sin superponerse con obstáculos
-                const count = randInt(2, cfg.enemiesPerSegmentMax);
-                const usableSpan = segWidth - 70;
-                const slotW = usableSpan / count;
+                // Enemigos equilibrados según el avance del nivel
+                const maxEnemies = progress < 0.35 ? 1 : (progress < 0.72 ? 2 : 3);
+                const usableSpan = segWidth - 90;
+                const slotW = usableSpan / maxEnemies;
 
-                for (let e = 0; e < count; e++) {
-                    const slotStart = cursorX + 35 + e * slotW;
+                for (let e = 0; e < maxEnemies; e++) {
+                    const slotStart = cursorX + 45 + e * slotW;
                     const slotEnd = slotStart + slotW;
-                    const minX = Math.max(cursorX + 20, slotStart);
-                    const maxX = Math.min(segEndX - 20, slotEnd);
+                    const minX = Math.max(cursorX + 30, slotStart + 10);
+                    const maxX = Math.min(segEndX - 30, slotEnd - 10);
 
-                    if (maxX - minX >= 68) {
-                        const mode = enemyTypes[(segmentIndex + e) % enemyTypes.length];
-                        const spawnY = mode === 'hover'
-                            ? Math.max(cfg.minCeilingY + 10, groundY - randInt(125, 165))
-                            : groundY - 48;
+                    if (maxX - minX < 95) continue;
 
-                        for (let attempt = 0; attempt < 6; attempt++) {
-                            const spawnX = randRange(minX + 6, maxX - 52);
-                            if (isAreaFree(spawnX, spawnY, 48, 48, platforms, 12)) {
-                                enemies.push({
-                                    type: mode,
-                                    x: spawnX,
-                                    y: spawnY,
-                                    minX: minX,
-                                    maxX: maxX,
-                                    alive: true
-                                });
-                                break;
-                            }
+                    let mode = 'walker';
+                    const r = Math.random();
+                    if (progress >= 0.65) {
+                        mode = r < 0.35 ? 'hover' : (r < 0.7 ? 'jumper' : 'walker');
+                    } else if (progress >= 0.3) {
+                        mode = r < 0.45 ? 'jumper' : 'walker';
+                    }
+
+                    const spawnY = mode === 'hover'
+                        ? Math.max(cfg.minCeilingY + 12, groundY - randInt(135, 165))
+                        : groundY - 48;
+
+                    for (let attempt = 0; attempt < 8; attempt++) {
+                        const spawnX = randRange(minX + 10, maxX - 58);
+                        if (isAreaFree(spawnX, spawnY, 48, 48, platforms, 18)) {
+                            enemies.push({
+                                type: mode,
+                                x: Math.round(spawnX),
+                                y: spawnY,
+                                minX: Math.round(minX),
+                                maxX: Math.round(maxX),
+                                alive: true
+                            });
+                            break;
                         }
                     }
                 }
@@ -239,22 +218,16 @@ if (!window._controlledWorldSingleton) {
             cursorX = segEndX;
             segmentIndex++;
 
-            // 6. Huecos entre plataformas con puente o moneda guía
+            // Huecos entre suelos siempre saltables (85px -> 125px) con guía
             if (bossZoneStart - cursorX > cfg.maxGapWidth + 280) {
-                const gapW = randRange(cfg.minGapWidth, cfg.maxGapWidth);
+                const gapW = Math.round(randRange(cfg.minGapWidth, cfg.maxGapWidth));
 
-                if (gapW > 112 && Math.random() < 0.7) {
+                if (gapW > 110 && Math.random() < 0.55) {
                     const bridgeW = 64;
                     const bridgeX = Math.round(cursorX + (gapW - bridgeW) * 0.5);
-                    const bridgeY = groundY - 75;
+                    const bridgeY = groundY - 76;
                     if (isAreaFree(bridgeX, bridgeY, bridgeW, 20, platforms, 20)) {
-                        platforms.push({
-                            x: bridgeX,
-                            y: bridgeY,
-                            width: bridgeW,
-                            height: 20,
-                            type: 'brick'
-                        });
+                        platforms.push({ x: bridgeX, y: bridgeY, width: bridgeW, height: 20, type: 'brick' });
                         tryAddCoin(coins, bridgeX + 23, bridgeY - 36, platforms);
                     }
                 } else {
@@ -265,8 +238,7 @@ if (!window._controlledWorldSingleton) {
             }
         }
 
-      // ================= PARTE 4 DE 4 =================
-        // 7. Arena final del Boss y bandera
+        // Arena final del Boss completamente abierta (sin plataformas flotantes)
         const finalWidth = totalWidth - cursorX;
         platforms.push({
             x: cursorX,
@@ -277,6 +249,9 @@ if (!window._controlledWorldSingleton) {
         });
 
         const goalX = totalWidth - 140;
+        const arenaMinX = cursorX + 50;
+        const arenaMaxX = goalX - 95;
+
         const goalFlag = {
             x: goalX,
             y: groundY - 230,
@@ -285,10 +260,10 @@ if (!window._controlledWorldSingleton) {
         };
 
         const bossSpawn = {
-            x: Math.max(cursorX + 200, goalX - 380),
-            y: groundY - 76,
-            minX: cursorX + 40,
-            maxX: goalX - 90,
+            x: Math.max(arenaMinX + 180, goalX - 360),
+            y: groundY - 96,
+            minX: arenaMinX,
+            maxX: arenaMaxX,
             groundY: groundY
         };
 

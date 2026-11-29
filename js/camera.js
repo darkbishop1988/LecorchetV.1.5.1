@@ -1,30 +1,28 @@
 // ==========================================
-// CÁMARA, ZOOM Y FONDO CONTINUO SIN VIBRACIÓN (js/camera.js)
+// CÁMARA, ZOOM Y ARENA BLOQUEADA — PARTE 1/2 (js/camera.js)
 // ==========================================
 if (!window._cameraModuleSingleton) {
     window._cameraModuleSingleton = true;
 
     const cameraConfig = {
-        zoom: 1.95,          // Aumentá o bajá este número para acercar/alejar
-        followPlayerY: false, // false = evita cabezazos verticales al saltar
-        smoothness: 1.0,      // 1.0 = sigue firme sin vibrar al avanzar (bajá solo si querés lag suave)
-        pixelArt: true        // true = nítido pixelado | false = suavizado HD
+        zoom: 1.62,           // Vista más alejada (antes estaba en 1.95)
+        bossArenaZoom: 1.28,  // Aleja un poco más al entrar con el jefe para ver toda la arena
+        followPlayerY: false,
+        smoothness: 0.14,     // Transición suave al encuadrar la arena
+        pixelArt: true
     };
 
     const cameraScrollBgConfig = {
         enabled: true,
-        // Ruta a la imagen que va a ir pasando (ej: './assets/fondo.png')
         imageSrc: '',
-        // Velocidad en píxeles por segundo (ej: 45 = suave y constante en cualquier tasa de Hz)
         scrollSpeedPxPerSec: 45,
-        // Dirección: -1 va de derecha a izquierda | 1 va de izquierda a derecha
         direction: -1,
-        // Color base si no hay imagen o mientras carga
         baseColor: '#0f172a'
     };
 
     let camSmoothX = null;
     let camSmoothY = null;
+    let currentDynamicZoom = cameraConfig.zoom;
 
     const cameraScrollBgState = {
         img: new Image(),
@@ -124,6 +122,12 @@ if (!window._cameraModuleSingleton) {
 
     loadCameraScrollBg();
 
+  // ==========================================
+// CÁMARA, ZOOM Y ARENA BLOQUEADA — PARTE 2/2 (js/camera.js)
+// ==========================================
+    // ==========================================
+// CÁMARA Y ZOOM LIBRE — PARTE 2/2 (js/camera.js)
+// ==========================================
     function initCameraWrapper() {
         if (typeof draw !== 'function' || typeof canvas === 'undefined' || !canvas || !ctx) {
             return false;
@@ -135,16 +139,15 @@ if (!window._cameraModuleSingleton) {
         window.draw = function () {
             const nowMs = performance.now();
             const isPlaying = typeof gameRunning === 'undefined' ? true : Boolean(gameRunning);
-            const z = isPlaying ? (cameraConfig.zoom || 1) : 1;
-            const viewW = canvas.width / z;
-            const viewH = canvas.height / z;
             const internalCamX = typeof cameraX !== 'undefined' ? cameraX : 0;
+            const maxLevelW = typeof window.levelWidth === 'number' ? window.levelWidth : 6000;
 
             drawCameraScrollBg(ctx, canvas, nowMs);
 
-            if (!isPlaying || z === 1) {
+            if (!isPlaying) {
                 camSmoothX = null;
                 camSmoothY = null;
+                currentDynamicZoom = cameraConfig.zoom;
 
                 ctx.save();
                 ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -154,25 +157,43 @@ if (!window._cameraModuleSingleton) {
                 return;
             }
 
+            // Aleja suavemente solo cuando estás peleando cerca del jefe
+            const nearBoss =
+                typeof boss !== 'undefined' &&
+                boss &&
+                boss.alive &&
+                typeof player !== 'undefined' &&
+                player &&
+                player.x >= boss.minX - 180;
+
+            const targetZ = nearBoss ? cameraConfig.bossArenaZoom : cameraConfig.zoom;
+            currentDynamicZoom += (targetZ - currentDynamicZoom) * 0.08;
+            const z = currentDynamicZoom;
+
+            const viewW = canvas.width / z;
+            const viewH = canvas.height / z;
+
             const desiredWorldX = typeof player !== 'undefined' && player
-                ? Math.max(0, player.x - viewW * 0.28)
+                ? player.x - viewW * 0.32
                 : internalCamX;
+
+            const maxCamX = Math.max(0, maxLevelW - viewW);
+            const clampedWorldX = Math.max(0, Math.min(maxCamX, desiredWorldX));
 
             const desiredWorldY = typeof player !== 'undefined' && player && cameraConfig.followPlayerY
                 ? player.y + (player.height || 32) * 0.5
-                : 315;
+                : 335;
 
-            const factor = Math.max(0.01, Math.min(1, cameraConfig.smoothness));
-            if (camSmoothX === null || factor >= 1) {
-                camSmoothX = desiredWorldX;
+            if (camSmoothX === null) {
+                camSmoothX = clampedWorldX;
             } else {
-                camSmoothX += (desiredWorldX - camSmoothX) * factor;
+                camSmoothX += (clampedWorldX - camSmoothX) * 0.35;
             }
 
-            if (camSmoothY === null || factor >= 1) {
+            if (camSmoothY === null) {
                 camSmoothY = desiredWorldY;
             } else {
-                camSmoothY += (desiredWorldY - camSmoothY) * factor;
+                camSmoothY += (desiredWorldY - camSmoothY) * cameraConfig.smoothness;
             }
 
             const minCenterY = viewH * 0.5;
